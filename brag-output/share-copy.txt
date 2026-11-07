@@ -1,0 +1,1 @@
+Why was that the move? Stockfish 19 analysis built for teaching: explore a line, read the engine's ideas and study any position from the board or a browser extension.
