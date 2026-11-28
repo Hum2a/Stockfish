@@ -52,6 +52,21 @@ test('a new position stops the old search and ignores its output', () => {
   assert.deepEqual(bests, [['C', 'd2d4']]);
 });
 
+test('custom threads and hash return to the engine defaults', () => {
+  globalThis.Worker = FakeWorker;
+  const engine = new Engine({ onInfo() {}, onBestMove() {} });
+  const worker = FakeWorker.last;
+  worker.emit('uciok');
+  worker.emit('readyok');
+  engine.analyse({ fen: 'A', depth: 8, multipv: 1, threads: 4, hash: 64 });
+  assert.ok(worker.sent.includes('setoption name Threads value 4'));
+  assert.ok(worker.sent.includes('setoption name Hash value 64'));
+  worker.emit('bestmove e2e4');
+  engine.analyse({ fen: 'B', depth: 8, multipv: 1 });
+  assert.ok(worker.sent.includes('setoption name Threads value 1'));
+  assert.ok(worker.sent.includes('setoption name Hash value 16'));
+});
+
 test('real Stockfish finds a mate in one for Black', async () => {
   const require = createRequire(import.meta.url);
   // Black to move: Qd8-h4 is mate (fool's mate).

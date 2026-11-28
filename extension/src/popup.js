@@ -240,6 +240,18 @@ function syncOverrideFields() {
   $('pgn-label').hidden = position !== 'pgn';
   $('analyse-now').hidden = $('ov-analysis').value !== 'demand';
   $('limit-label').hidden = $('ov-limit').value === 'auto';
+  const limitInput = $('ov-limit-value');
+  if ($('ov-limit').value === 'depth') {
+    $('limit-label').firstChild.textContent = 'Depth (1–40)';
+    limitInput.min = '1';
+    limitInput.max = '40';
+    if (Number(limitInput.value) > 40) limitInput.value = '40';
+  } else if ($('ov-limit').value === 'movetime') {
+    $('limit-label').firstChild.textContent = 'Movetime (50–120000 ms)';
+    limitInput.min = '50';
+    limitInput.max = '120000';
+    if (Number(limitInput.value) < 50) limitInput.value = '1000';
+  }
   $('delay-label').hidden = $('ov-delay').value !== 'custom';
   if (typeof renderTargets === 'function') renderTargets();
 }

@@ -51,7 +51,8 @@ const ENUMS = {
 };
 
 function pick(value, allowed, fallback) {
-  const asNumber = typeof fallback === 'number' ? Number(value) : value;
+  if (allowed.includes(value)) return value;
+  const asNumber = Number(value);
   return allowed.includes(asNumber) ? asNumber : fallback;
 }
 
@@ -179,7 +180,7 @@ function resolveFen(state, input, settings) {
     state.frozenFen = null;
   }
   if (fen && (settings.turn === 'w' || settings.turn === 'b')) fen = withTurn(fen, settings.turn);
-  if (settings.analysis === 'freeze' && state.fen) fen = state.fen;
+  if (settings.analysis === 'freeze' && state.fen) fen = withTurn(state.fen, settings.turn);
   return { fen, bad };
 }
 

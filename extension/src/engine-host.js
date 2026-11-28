@@ -100,7 +100,8 @@ function engineOptions(multipv) {
 }
 
 function analyseLive(fen) {
-  if (session.searchingFen === fen && session.lines.size) return;
+  if (!session.forceSearch && session.searchingFen === fen && session.lines.size) return;
+  session.forceSearch = false;
   ensureEngine();
   halt();
   const gen = session.gen + 1;
@@ -128,12 +129,14 @@ function searchOnce(fen) {
     best: null,
   };
   return new Promise((resolve) => {
+    const waitMs = job.movetime ? Math.min(130000, Math.max(Number(job.movetime) + 1500, 1000)) : 20000;
     const timerId = setTimeout(() => {
       if (pendingOnce) {
         pendingOnce = null;
+        engine?.stop();
         resolve(job.best || null);
       }
-    }, 20000);
+    }, waitMs);
     pendingOnce = (info) => {
       clearTimeout(timerId);
       resolve(info);
@@ -241,6 +244,11 @@ function publishLive() {
 function applyRuntime(raw) {
   const runtime = runtimeFrom(raw);
   const wasInPage = session.inPage;
+  if (session.port !== runtime.port) {
+    try { session.socket?.close(); } catch { /* already closed */ }
+    session.socket = null;
+    session.queued = null;
+  }
   session.overrides = runtime.settings;
   session.follow = runtime.follow;
   session.delayMs = runtime.delayMs;
@@ -249,6 +257,7 @@ function applyRuntime(raw) {
   session.animate = runtime.animate;
   if (wasInPage && !runtime.inPage) clearTabCard(session.tabId);
   session.inPage = runtime.inPage;
+  remember();
 }
 
 function relay(payload) {
@@ -581,7 +590,7 @@ async function tick() {
     }
     session.recapKey = '';
     session.recapModel = null;
-    if (plan.action === 'analyse') analyseLive(plan.fen);
+    if (plan.action === 'analyse' || (session.forceSearch && plan.action === 'keep' && plan.fen)) analyseLive(plan.fen);
     if (plan.release.release) publishLive();
     else emit(plan.release, null);
   } finally {
@@ -691,8 +700,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message.type === 'commentary-ping') respond({ ok: true });
   else if (message.type === 'commentary-start') { begin(message); respond({ ok: true }); }
   else if (message.type === 'commentary-settings') {
+    const before = JSON.stringify(engineOptions());
     applyRuntime(message.overrides);
-    session.searchingFen = null;
+    if (JSON.stringify(engineOptions()) !== before) {
+      session.forceSearch = true;
+      session.searchingFen = null;
+      session.lines = new Map();
+      halt();
+    }
     respond({ ok: true });
     tick();
   }

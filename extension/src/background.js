@@ -186,6 +186,24 @@ export async function handleCommentaryMessage(message, sender) {
       const overrides = normalizeOverrides(message.overrides);
       if (chrome.storage.local?.set) await chrome.storage.local.set({ commentaryOverrides: overrides });
       try {
+        const stored = await chrome.storage.session.get('commentaryTarget');
+        const target = stored?.commentaryTarget;
+        if (target?.running) {
+          const runtime = runtimeFrom(overrides);
+          await chrome.storage.session.set({
+            commentaryTarget: {
+              ...target,
+              follow: runtime.follow,
+              delayMs: runtime.delayMs,
+              port: runtime.port,
+              inPage: runtime.inPage,
+              relay: runtime.relay,
+              overrides: runtime.settings,
+            },
+          });
+        }
+      } catch { /* the host also writes this record when it is running */ }
+      try {
         if (typeof chrome.runtime.sendMessage === 'function') {
           await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-settings', overrides });
         }
