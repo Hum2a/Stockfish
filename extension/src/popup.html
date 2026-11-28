@@ -44,6 +44,15 @@
   </section>
   <button id="arm" class="primary" disabled>Start commentary</button>
   <button id="disarm" disabled>Stop commentary</button>
+  <section id="bridge-access">
+    <h2>Analysis board</h2>
+    <p class="hint">The website cannot see other tabs on its own. After you click Connect there, allow that exact address here. Localhost and the deployed studio are the only built-in sites. Your own ongoing game is never sent.</p>
+    <p id="bridge-pending" role="status">No analysis board is waiting.</p>
+    <button id="bridge-allow" type="button" hidden>Allow this analysis board</button>
+    <button id="bridge-deny" type="button" hidden>Don't allow</button>
+    <label>Another https origin<input id="bridge-origin" type="url" placeholder="https://studio.example" spellcheck="false"></label>
+    <button id="bridge-add" type="button">Allow this origin</button>
+  </section>
 </section>
 <p class="foot">Only the tab you pick is read. Nothing is clicked or played on the board. Your own live and daily games are not analysed, not even on a delay, until the game is over. If the page is unclear, commentary stays off.</p>
 <script src="commentary-card.js"></script>

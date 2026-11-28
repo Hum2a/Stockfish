@@ -172,7 +172,11 @@ export function statusText(reason) {
     case 'spectating-daily':
       return 'Spectating';
     case 'finished-game':
-      return 'Finished game';
+      return 'Finished review';
+    case 'read-error':
+      return 'The tab could not be read. Leave it open, then start again.';
+    case 'tab-closed':
+      return 'The watched tab was closed.';
     case 'own-game-finished':
       return 'Post-game recap';
     case 'external-board':

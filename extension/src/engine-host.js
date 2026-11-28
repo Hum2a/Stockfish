@@ -7,6 +7,7 @@ import { collectPlayContext, readBoard } from './board-reader.js';
 import { toPublicUpdate, statusText } from './fair-play.js';
 import { detectPageState, sameWatchedPage } from './page-state.js';
 import { normalizeOverrides, planCommentary, presentEval, runtimeFrom } from './overrides.js';
+import { bridgeSnapshot } from './bridge.js';
 import {
   buildLiveModel, buildRecapModel, fenForSnapshot, findKeyMistakes,
   positionsFromSans, sideToMoveFromClock,
@@ -175,7 +176,31 @@ function persist(state) {
   try { enginePort().postMessage({ type: 'state', state }); } catch { /* worker restart opens a new port on the next tick */ }
 }
 
+function currentBridge(model) {
+  if (!session.lastCtx) {
+    return {
+      blocked: true,
+      reason: 'checking',
+      status: statusText('checking'),
+      fen: null,
+      placement: null,
+      moves: null,
+      players: null,
+      analysis: null,
+      showEngine: false,
+    };
+  }
+  return bridgeSnapshot({
+    ctx: session.lastCtx,
+    board: session.lastBoard,
+    analysis: model,
+    overrides: session.overrides,
+  });
+}
+
 function emit(release, model) {
+  const bridge = currentBridge(release?.release ? model : null);
+  session.bridge = bridge;
   const payload = toPublicUpdate(release, presentEval(model, session.overrides, session.fen));
   if (session.detection?.kind) payload.kind = session.detection.kind;
   payload.animate = session.animate !== false;
@@ -195,6 +220,7 @@ function emit(release, model) {
       detection: session.detection,
       inPage: session.inPage,
       overrideIgnored: session.overrideIgnored || null,
+      bridge,
     },
   });
   if (session.inPage && session.tabId && chrome.tabs?.sendMessage) {
@@ -260,6 +286,7 @@ function merge(boardResults, playResults) {
       players: play.players?.length ? play.players : (topPlay.players || []),
       gameOver: play.gameOver != null ? play.gameOver : (topPlay.gameOver ?? null),
       moves: play.moves?.length ? play.moves : (topPlay.moves || []),
+      result: play.result || topPlay.result || null,
       runningClock: play.runningClock || topPlay.runningClock || null,
       href: play.href || topPlay.href || '',
       loggedOut: play.loggedOut === true || topPlay.loggedOut === true,
@@ -288,11 +315,14 @@ function remember() {
       port: session.port,
       inPage: session.inPage,
       relay: session.relay,
+      overrides: session.overrides,
     },
   });
 }
 
 function hold(reason = 'checking') {
+  session.lastCtx = null;
+  session.lastBoard = null;
   session.detection = { kind: 'unsure', label: 'Looking at the position…', reason, page: 'unknown' };
   halt();
   emit({ compute: false, release: false, reason }, null);
@@ -380,12 +410,27 @@ function planFrom(merged) {
       username: merged.play.username,
       players: merged.play.players,
       gameOver: merged.play.gameOver,
+      result: merged.play.result,
+      moves: merged.play.moves,
       loggedOut: merged.play.loggedOut,
       spectating: merged.play.spectating,
       puzzleUi: merged.play.puzzleUi,
       hasBoard: merged.hasBoard,
     },
   });
+  session.lastCtx = {
+    url: merged.play.href || session.lastUrl,
+    username: merged.play.username,
+    players: merged.play.players,
+    gameOver: merged.play.gameOver,
+    result: merged.play.result,
+    moves: merged.play.moves,
+    loggedOut: merged.play.loggedOut,
+    spectating: merged.play.spectating,
+    puzzleUi: merged.play.puzzleUi,
+    hasBoard: merged.hasBoard,
+  };
+  session.lastBoard = merged.board;
   session.analyseNow = false;
   session.gameEndedAt = plan.gameEndedAt;
   session.observedAt = plan.observedAt;
@@ -414,6 +459,10 @@ function planFrom(merged) {
     decision: plan.decision || detected.decision,
     overrideIgnored: plan.overrideIgnored || null,
     detectedKind: detected.kind,
+    players: merged.play.players || [],
+    moveCount: (merged.play.moves || []).length,
+    result: merged.play.result || null,
+    gameOver: merged.play.gameOver,
   };
   return { plan, moves: merged.play.moves || [], detected: session.detection };
 }
@@ -493,9 +542,13 @@ async function tick() {
     try { read = planFrom(await readPage()); }
     catch (err) {
       if (err?.stale) return;
-      session.detection = { kind: 'unsure', label: 'Engine output is off — not clearly a game you are only watching.', reason: 'unsure-page' };
+      const closed = /no tab|closed|invalid tab|frame/i.test(String(err?.message || ''));
+      const reason = closed ? 'tab-closed' : 'read-error';
+      session.lastCtx = null;
+      session.lastBoard = null;
+      session.detection = { kind: 'unsure', label: statusText(reason), reason };
       halt();
-      emit({ compute: false, release: false, reason: 'unsure-page' }, null);
+      emit({ compute: false, release: false, reason }, null);
       return;
     }
     if (!read) return;

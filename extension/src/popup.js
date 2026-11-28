@@ -124,6 +124,38 @@ async function boot() {
   }
   await refresh();
   setInterval(refresh, 500);
+  const refreshBridge = async () => {
+    const access = (await chrome.storage.local.get('bridgeAccess')).bridgeAccess || {};
+    const pending = access.pending;
+    $('bridge-pending').textContent = pending
+      ? `${pending} wants to list your Chess.com tabs and receive positions from games you are not playing.`
+      : 'No analysis board is waiting. Open the board and click Connect Chess.com tabs.';
+    $('bridge-allow').hidden = !pending;
+    $('bridge-deny').hidden = !pending;
+  };
+  $('bridge-allow').onclick = async () => {
+    const response = await chrome.runtime.sendMessage({ type: 'bridge-allow' });
+    if (response?.error) $('bridge-pending').textContent = response.error;
+    else await refreshBridge();
+  };
+  $('bridge-deny').onclick = async () => {
+    await chrome.runtime.sendMessage({ type: 'bridge-deny' });
+    await refreshBridge();
+  };
+  $('bridge-add').onclick = async () => {
+    const origin = $('bridge-origin').value.trim();
+    if (!origin) return;
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol === 'https:' || parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+        await chrome.permissions.request({ origins: [`${parsed.origin}/*`] });
+      }
+    } catch { /* a built-in origin needs no extra permission */ }
+    const response = await chrome.runtime.sendMessage({ type: 'bridge-add-origin', origin });
+    $('bridge-pending').textContent = response?.error || `Allowed ${response?.origins?.at?.(-1) || origin}.`;
+    $('bridge-origin').value = '';
+  };
+  await refreshBridge();
 
   $('arm').onclick = async () => {
     const chosen = chosenTab();

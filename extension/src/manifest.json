@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Analysis Board",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Stockfish chess studio with opt-in tracking and a commentary overlay for spectating, broadcasts, and finished games.",
-  "permissions": ["contextMenus", "activeTab", "scripting", "storage", "offscreen", "tabs"],
+  "permissions": ["contextMenus", "activeTab", "scripting", "storage", "offscreen", "tabs", "alarms"],
   "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [{

@@ -51,11 +51,27 @@ One choice cannot be overridden. When the logged-in account is a player in an on
 
 After your own game ends, the recap lists the sharpest mistakes (“The best move was Nf3”) once the delay has passed. Opening the same game on the analysis board is also allowed, because that page is not an ongoing game.
 
-Chess.com is readable after the popup closes because the extension requests `https://www.chess.com/*`. The `tabs` permission is what lets the popup list windows and tab titles so you can pick a target. Other sites still need the optional permission used by board tracking.
+Chess.com is readable after the popup closes because the extension requests `https://www.chess.com/*`. The `tabs` permission is what lets the popup list windows and tab titles so you can pick a target. Other sites still need the optional permission used by board tracking. `alarms` wakes the service worker about once a minute while commentary is running, and only restarts the offscreen engine when that document is gone.
+
+A public finished game (`/games/view/…`, `/game/live/…`, or `/game/daily/…` after the result is on the page) is a finished review: the players, the score, and the moves are read, and the engine may run. An in-progress game on a public events page is a broadcast. A logged-out visit to `/game/live/…` is often redirected by Chess.com to the play lobby; that lobby is not treated as spectating.
+
+### Analysis board in another tab
+
+The local board (`http://localhost` or `http://127.0.0.1`, any port) and `https://stockfish.humza.website` can ask the extension to list Chess.com tabs. The page click only requests access. The popup’s **Allow this analysis board** is the consent, stored for that exact origin. **Allow this origin** adds another https studio. Chess.com cannot be added, so a chess page cannot ask for other tabs. Until you allow the site, it receives no tab list and no position.
+
+The same fair-play rule crosses the bridge. Your own ongoing live or daily game is not sent: no FEN, no moves, no evaluation, even if every override says to analyse. Puzzles and other blocked pages are not sent either. An unclear page that is not your game can be forced on, and then the position is sent.
 
 ### Store package
 
-`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-<version>.zip`. The manifest is at the root of the zip. Load `extension/dist` unpacked while developing. The zip is the file to upload to the Chrome Web Store; this repository does not publish it.
+`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-1.4.0.zip`. The manifest is at the root of the zip. The writer runs on Node 22.0 and marks filenames as UTF-8. Load `extension/dist` unpacked while developing, or unzip the package and load that folder for a clean install. The zip is the file to upload to the Chrome Web Store; this repository does not publish it.
+
+### End-to-end setup
+
+1. From the repository root, `npm install` and `npm start`. Open <http://127.0.0.1:8080>.
+2. `npm run build`, then load `extension/dist`. Or `npm run package`, unzip `extension/release/stockfish-analysis-board-1.4.0.zip`, and load that folder.
+3. On the analysis board, click **Connect Chess.com tabs**.
+4. Open the extension popup and choose **Allow this analysis board**.
+5. Pick the window and Chess.com tab, then **Watch this game**.
 
 ### OBS browser source
 
@@ -75,7 +91,7 @@ The extension publishes JSON to `ws://127.0.0.1:8080/commentary`. The overlay su
 
 - `activeTab` and `scripting` read only the tab you select with the toolbar, using temporary access. Starting tracking may ask for optional access to that site so the studio can keep reading after the popup closes. No blanket host access is requested at install time.
 - `storage` keeps source/viewer session bindings in browser-session storage so service-worker restarts do not lose the connection. Closing the source or viewer clears its binding.
-- A content script on `stockfish.humza.website`, `localhost`, and `127.0.0.1` relays the studio's tracking requests. Each web session is restricted to the viewer tab that started it. This bridge cannot select arbitrary tabs or inject arbitrary code.
+- A content script on `stockfish.humza.website`, `localhost`, and `127.0.0.1` relays the analysis board's requests. Extra https origins are registered only after you add them in the popup. The board can list and watch Chess.com tabs, and only after you allow that origin. It cannot inject scripts or read a game you are playing.
 - The source reader returns only board positions, orientation, adapter name and hostname. It never clicks the source board or makes moves. Positions are analyzed locally; tracking sessions are not sent to a backend.
 - `contextMenus` preserves manual FEN/PGN selection imports.
 

@@ -99,8 +99,9 @@ export function readBoard(boardIndex = 0) {
 // serializes only this function, still has them when it runs in the tab.
 export function collectPlayContext(doc) {
   const SAN = /^(O-O-O|O-O|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?)$/;
-  const RESULT_TEXT = /^(1-0|0-1|1\/2-1\/2)$/;
+  const RESULT_TEXT = /^(1-0|0-1|1\/2-1\/2|½-½)$/;
   const RESULT_WORD = /won|draw|stalemate|checkmate|resign|timeout|abort|insufficient|agreed|repetition|abandoned|game over/i;
+  const usernameToken = (el) => [...classSet(el)].some((name) => name === 'player-name-name' || name === 'user-tagline-username' || /(^|-)username($|-)/.test(name));
   const classSet = (el) => new Set(String(el?.className || '').split(/\s+/).filter(Boolean));
   const hasClass = (el, name) => classSet(el).has(name);
   const classHas = (el, part) => [...classSet(el)].some((name) => name.includes(part));
@@ -191,32 +192,45 @@ export function collectPlayContext(doc) {
     const inPlayer = around.some((n) => classHas(n, 'player-component') || classHas(n, 'player-tagline') || classHas(n, 'player-row') || classHas(n, 'board-player'));
     if (!inPlayer) continue;
     const testId = nodeAttr(el, 'data-test-element');
-    if (hasClass(el, 'user-tagline-username') || hasClass(el, 'username') || testId === 'user-tagline-username') addPlayer(el.textContent);
+    if (testId === 'user-tagline-username' || usernameToken(el)) addPlayer(el.textContent);
     const slug = memberSlug(el);
     if (slug) addPlayer(slug);
   }
 
   let gameOver = null;
+  let result = null;
+  const shown = (el) => {
+    if (!el || el.hidden) return false;
+    let display = 'block';
+    let visibility = 'visible';
+    const view = el.ownerDocument?.defaultView;
+    const styleFn = view?.getComputedStyle || (typeof getComputedStyle === 'function' ? getComputedStyle : null);
+    if (styleFn) {
+      try {
+        const style = styleFn(el);
+        display = style?.display || 'block';
+        visibility = style?.visibility || 'visible';
+      } catch { /* plain test nodes have no computed style */ }
+    }
+    return display !== 'none' && visibility !== 'hidden';
+  };
   for (const el of nodes) {
+    const score = String(el.textContent || '').trim();
+    const scored = RESULT_TEXT.test(score);
+    // A finished archive keeps the score in the move list even when that
+    // column is laid out at 0×0. The token is the result; the box size is not.
+    if (!result && scored && (hasClass(el, 'game-result') || hasClass(el, 'result')) && ancestors(parent, el).some((n) => classHas(n, 'move-list') || classHas(n, 'result-row')) && shown(el)) {
+      gameOver = true;
+      result = score === '½-½' ? '1/2-1/2' : score;
+    }
     if (!nodeVisible(el)) continue;
     const tag = String(el.tagName || '').toUpperCase();
     const text = el.textContent || '';
-    if (classHas(el, 'game-over-modal') || hasClass(el, 'game-over-header-component') || hasClass(el, 'game-over-modal-content')) {
-      gameOver = true;
-      break;
-    }
-    if ((tag === 'H1' || tag === 'H2' || tag === 'H3') && /game over/i.test(text)) {
-      gameOver = true;
-      break;
-    }
-    if (hasClass(el, 'game-result') && RESULT_WORD.test(text)) {
-      gameOver = true;
-      break;
-    }
-    if (hasClass(el, 'result') && RESULT_TEXT.test(text.trim()) && ancestors(parent, el).some((n) => classHas(n, 'move-list'))) {
-      gameOver = true;
-      break;
-    }
+    if (classHas(el, 'game-over-modal') || hasClass(el, 'game-over-header-component') || hasClass(el, 'game-over-modal-content')) gameOver = true;
+    if ((tag === 'H1' || tag === 'H2' || tag === 'H3') && /game over/i.test(text)) gameOver = true;
+    if (classHas(el, 'player-game-over')) gameOver = true;
+    const visibleScore = text.trim();
+    if ((hasClass(el, 'game-result') || hasClass(el, 'result')) && RESULT_WORD.test(visibleScore)) gameOver = true;
   }
   if (gameOver !== true) {
     const clock = nodes.some((el) => nodeVisible(el) && (hasClass(el, 'clock-component') || hasClass(el, 'clock-time') || classHas(el, 'clock-component') || classHas(el, 'clock-time')));
@@ -269,5 +283,5 @@ export function collectPlayContext(doc) {
   }
   const loggedOut = !username && loginControl;
   const top = !view || view === view.top;
-  return { username, players, gameOver, moves, runningClock, href, top, loggedOut, spectating, puzzleUi, hasBoard };
+  return { username, players, gameOver, result, moves, runningClock, href, top, loggedOut, spectating, puzzleUi, hasBoard };
 }
