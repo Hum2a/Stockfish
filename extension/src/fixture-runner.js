@@ -1,9 +1,13 @@
 import { collectPlayContext, readBoard } from './board-reader.js';
 import { detectPageState } from './page-state.js';
 
+const FIXTURES = new Set(['own-game-live', 'own-game-daily', 'guest-play', 'spectating-flipped', 'puzzle', 'non-game']);
 const name = new URLSearchParams(location.search).get('fixture');
+if (!FIXTURES.has(name)) throw new Error('Unknown fixture.');
 const frame = document.getElementById('page');
-const html = await (await fetch(chrome.runtime.getURL(`fixtures/${name}.html`))).text();
+const response = await fetch(chrome.runtime.getURL(`fixtures/${name}.html`));
+if (!response.ok) throw new Error('Fixture did not load.');
+const html = await response.text();
 frame.srcdoc = html;
 await new Promise((resolve, reject) => {
   frame.onload = () => resolve();

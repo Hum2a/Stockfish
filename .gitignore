@@ -7,5 +7,6 @@ node_modules/
 web-app/vendor/
 # Generated: node extension/build.mjs
 extension/dist/
+extension/e2e/artifacts/
 web-app/dist/
 deploy/.cloudflare/

@@ -33,18 +33,9 @@ if (window === window.top) {
     reported = href;
     chrome.runtime.sendMessage({ type: 'commentary-location', href }).catch(() => {});
   };
-  const pushState = history.pushState.bind(history);
-  const replaceState = history.replaceState.bind(history);
-  history.pushState = (...args) => {
-    const result = pushState(...args);
-    reportLocation();
-    return result;
-  };
-  history.replaceState = (...args) => {
-    const result = replaceState(...args);
-    reportLocation();
-    return result;
-  };
+  // page-nav.js dispatches this from the page world, where Chess.com's
+  // pushState and replaceState actually run.
+  window.addEventListener('stockfish-commentary-location', reportLocation);
   window.addEventListener('popstate', reportLocation);
   window.addEventListener('pageshow', () => {
     reported = '';

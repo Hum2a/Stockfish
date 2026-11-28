@@ -28,7 +28,8 @@ export function classifyChessPage(url) {
   if (path.includes('/daily')) return 'daily';
   if (path.includes('/computer')) return 'computer';
   if (
-    path.startsWith('/games/view')
+    path === '/games/view'
+    || path.startsWith('/games/view/')
     || path.includes('/game/live')
     || path.startsWith('/play/online')
     || path.startsWith('/live')
@@ -53,9 +54,9 @@ export function decideFairPlay(ctx = {}) {
   const playing = userIsPlayer(ctx.username, ctx.players);
   const gameOver = ctx.gameOver === true ? true : ctx.gameOver === false ? false : null;
 
+  if (page === 'puzzle' || ctx.puzzleUi === true) return block('puzzle');
   if (page === 'external') return allow('external-board');
   if (page === 'analysis') return allow('analysis-board');
-  if (page === 'puzzle' || ctx.puzzleUi === true) return block('puzzle');
   if (page === 'other' || page === 'unknown') {
     return block(ctx.hasBoard === false ? 'non-game' : 'unsure-page');
   }

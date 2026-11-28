@@ -33,7 +33,7 @@ globalThis.chrome = {
     remove: async (keys) => { for (const key of Array.isArray(keys) ? keys : [keys]) delete stored[key]; },
   } },
 };
-const { handleTrackerMessage, inspectBoard } = await import('../dist/background.js');
+const { handleTrackerMessage, handleCommentaryMessage, inspectBoard, tabIsGrantedChess } = await import('../dist/background.js');
 const popup = { id: 'id', url: 'chrome-extension://id/popup.html' };
 
 test('selected FEN and PGN text open the board, including the requested chess sites', () => {
@@ -67,6 +67,17 @@ test('board reads search nested frames, not only the top page', async () => {
   const result = await inspectBoard(42, 0);
   assert.equal(result.allFrames, true);
   assert.equal(result.placement, '4k3/8/8/8/8/8/8/4K3');
+});
+test('only the https hosts in the manifest skip the extra permission prompt', () => {
+  assert.equal(tabIsGrantedChess('https://www.chess.com/tv'), true);
+  assert.equal(tabIsGrantedChess('https://chess.com/analysis'), true);
+  assert.equal(tabIsGrantedChess('https://live.chess.com/tv'), false);
+  assert.equal(tabIsGrantedChess('http://www.chess.com/tv'), false);
+  assert.equal(tabIsGrantedChess('https://www.chess.com.evil.test/tv'), false);
+});
+test('a failed start does not leave commentary marked running', async () => {
+  await assert.rejects(handleCommentaryMessage({ type: 'commentary-start', tabId: 4 }, popup));
+  assert.equal(stored.commentaryTarget, undefined);
 });
 test('extension pages can follow without sender.tab and sessions are stored outside worker memory', async () => {
   await handleTrackerMessage({ type: 'tracker-start', tabId: 8, boardIndex: 0 }, popup);

@@ -84,6 +84,15 @@ async function sendToEngine(message) {
   throw lastError || new Error('Commentary engine did not start.');
 }
 
+export function tabIsGrantedChess(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && /^(?:www\.)?chess\.com$/i.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function listCommentaryTargets() {
   const tabs = await chrome.tabs.query({});
   let windows = [];
@@ -93,8 +102,7 @@ export async function listCommentaryTargets() {
   const listed = [];
   for (const tab of tabs) {
     if (tab.id == null || !tab.url || /^(chrome|chrome-extension|edge|about|devtools|brave):/i.test(tab.url)) continue;
-    let chess = false;
-    try { chess = /(^|\.)chess\.com$/i.test(new URL(tab.url).hostname.replace(/^www\./, '')); } catch { chess = false; }
+    const chess = tabIsGrantedChess(tab.url);
     listed.push({
       id: tab.id,
       windowId: tab.windowId,
@@ -141,8 +149,18 @@ export async function handleCommentaryMessage(message, sender) {
     relay: message.relay !== false,
   };
   await chrome.storage.session.set({ commentaryTarget: target });
-  await ensureEngineHost();
-  await sendToEngine(target);
+  try {
+    await ensureEngineHost();
+    await sendToEngine(target);
+  } catch (err) {
+    await chrome.storage.session.remove('commentaryTarget');
+    try {
+      if (typeof chrome.runtime.sendMessage === 'function') {
+        await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-stop' });
+      }
+    } catch { /* the host never started */ }
+    throw err;
+  }
   return { ok: true };
 }
 
@@ -166,6 +184,9 @@ async function readChosenTab(tabId, boardIndex) {
 }
 
 function storeCommentary(state) {
+  if (Number.isInteger(state?.clearTabId)) {
+    chrome.tabs.sendMessage(state.clearTabId, { type: 'commentary-render', payload: null }).catch(() => {});
+  }
   const writes = {};
   if (state?.commentaryState) writes.commentaryState = state.commentaryState;
   if (state?.commentaryTarget) writes.commentaryTarget = state.commentaryTarget;
@@ -211,13 +232,23 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   handleTrackerMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Could not read this board.' }));
   return true;
 });
-chrome.tabs.onRemoved.addListener(async (tabId) => {
+chrome.tabs.onRemoved.addListener(async (tabId, removeInfo) => {
   const sessions = await chrome.storage.session.get(null);
   const keys = Object.entries(sessions).filter(([key, saved]) => key.startsWith('tracker:') && (saved.viewerTabId === tabId || saved.sourceTabId === tabId)).map(([key]) => key);
   if (keys.length) await chrome.storage.session.remove(keys);
+  let replacement = null;
+  if (removeInfo && Number.isInteger(removeInfo.windowId) && typeof chrome.tabs.query === 'function') {
+    try {
+      const tabs = await chrome.tabs.query({ windowId: removeInfo.windowId, active: true });
+      const next = tabs.find((tab) => tab.id && tab.id !== tabId);
+      if (next) replacement = { id: next.id, url: next.url || '', status: next.status || '' };
+    } catch { /* the window closed with the tab */ }
+  }
+  forwardTab('commentary-tab-removed', { tabId, windowId: removeInfo?.windowId ?? null, replacement });
 });
 
 function forwardTab(type, detail) {
+  if (typeof chrome.runtime.sendMessage !== 'function') return;
   chrome.runtime.sendMessage({ target: 'engine-host', type, ...detail }).catch(() => {});
 }
 

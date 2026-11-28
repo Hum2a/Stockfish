@@ -28,6 +28,8 @@ test('page classification stays narrow', () => {
   assert.equal(classifyChessPage('https://www.chess.com/fr/analysis'), 'analysis');
   assert.equal(classifyChessPage(live), 'live');
   assert.equal(classifyChessPage('https://www.chess.com/games/view/249648'), 'live');
+  assert.equal(classifyChessPage('https://www.chess.com/games/view'), 'live');
+  assert.equal(classifyChessPage('https://www.chess.com/games/viewer'), 'other');
   assert.equal(classifyChessPage('https://www.chess.com/play/online'), 'live');
   assert.equal(classifyChessPage(daily), 'daily');
   assert.equal(classifyChessPage('https://www.chess.com/play/computer'), 'computer');
@@ -112,14 +114,16 @@ test('logged-out broadcast may run, and a live game without a spectating label s
   assert.equal(guest.reason, 'unsure-players');
   assert.equal(guest.compute, false);
   const watching = decideFairPlay({ url: live, username: null, players: ['Magnus', 'Hikaru'], gameOver: false, spectating: true });
-  assert.equal(watching.reason, 'spectating');
+  assert.deepEqual(watching, { mode: 'allow', reason: 'spectating', compute: true });
+  const puzzleOnAnalysis = decideFairPlay({ url: 'https://www.chess.com/analysis', puzzleUi: true });
+  assert.deepEqual(puzzleOnAnalysis, { mode: 'block', reason: 'puzzle', compute: false });
   const finished = decideFairPlay({ url: live, username: null, players: ['Magnus', 'Hikaru'], gameOver: true, loggedOut: true });
   assert.equal(finished.reason, 'finished-game');
 });
 
 test('a page with no board is a non-game and stays off', () => {
-  assert.equal(decideFairPlay({ url: 'https://www.chess.com/news', hasBoard: false }).reason, 'non-game');
-  assert.equal(decideFairPlay({ url: 'https://www.chess.com/news' }).reason, 'unsure-page');
+  assert.deepEqual(decideFairPlay({ url: 'https://www.chess.com/news', hasBoard: false }), { mode: 'block', reason: 'non-game', compute: false });
+  assert.deepEqual(decideFairPlay({ url: 'https://www.chess.com/news' }), { mode: 'block', reason: 'unsure-page', compute: false });
 });
 
 test('a broadcast or computer game you are playing is blocked until it ends', () => {

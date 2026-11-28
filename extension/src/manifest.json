@@ -12,6 +12,11 @@
     "run_at": "document_start"
   }, {
     "matches": ["https://www.chess.com/*", "https://chess.com/*"],
+    "js": ["page-nav.js"],
+    "world": "MAIN",
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://www.chess.com/*", "https://chess.com/*"],
     "js": ["overlay-style.js", "commentary-card.js", "inpage.js"],
     "run_at": "document_idle"
   }],

@@ -7,10 +7,17 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..', '..');
 const extensionDir = path.resolve(here, '..', 'dist');
 const docsDir = path.resolve(here, '..', 'docs');
-const artifactDir = '/opt/cursor/artifacts';
+const artifactDir = process.env.E2E_ARTIFACT_DIR
+  ? path.resolve(process.env.E2E_ARTIFACT_DIR)
+  : path.resolve(here, 'artifacts');
 const resultsPath = path.join(here, 'results.json');
+
+function repoPath(file) {
+  return path.relative(repoRoot, file).split(path.sep).join('/');
+}
 
 const FIXTURES = [
   { name: 'own-game-live', kind: 'own-ongoing', compute: false, placement: true },
@@ -28,7 +35,7 @@ function shot(page, file) {
   const artifact = path.join(artifactDir, file);
   return page.screenshot({ path: docs, fullPage: true }).then(() => {
     fs.copyFileSync(docs, artifact);
-    return docs;
+    return repoPath(docs);
   });
 }
 
@@ -157,9 +164,14 @@ async function main() {
     });
     report.screenshots.push(await shot(chess, 'live-analysis.png'));
 
-    const beforeReload = report.live.find((row) => row.name === 'analysis');
+    const beforeReload = await readState(context);
+    const beforeReloadAt = beforeReload?.updatedAt || 0;
     await chess.reload({ waitUntil: 'domcontentloaded' });
-    const afterReload = await waitForKind(context, (row) => row.detection?.kind === 'analysis' && row.payload?.reason !== 'checking', 40000);
+    const afterReload = await waitForKind(
+      context,
+      (row) => row.detection?.kind === 'analysis' && row.payload?.reason !== 'checking' && (row.updatedAt || 0) > beforeReloadAt,
+      40000,
+    );
     report.live.push({
       name: 'analysis-reload',
       source: 'live-chess.com',
@@ -168,9 +180,11 @@ async function main() {
       kind: afterReload?.detection?.kind || null,
       reason: afterReload?.payload?.reason || null,
       showEngine: afterReload?.payload?.showEngine ?? null,
-      pass: afterReload?.detection?.kind === 'analysis',
-      note: 'Same tab reloaded. Commentary was already running.',
-      previousKind: beforeReload?.kind || null,
+      updatedAt: afterReload?.updatedAt || null,
+      previousUpdatedAt: beforeReloadAt,
+      pass: afterReload?.detection?.kind === 'analysis' && (afterReload?.updatedAt || 0) > beforeReloadAt,
+      note: 'Same tab reloaded. The post-reload record must be newer than the one captured before navigation.',
+      previousKind: beforeReload?.detection?.kind || null,
     });
 
     let finishedHref = 'https://www.chess.com/games';

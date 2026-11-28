@@ -253,11 +253,19 @@ function hold(reason = 'checking') {
   emit({ compute: false, release: false, reason }, null);
 }
 
+function clearTabCard(tabId) {
+  if (!session.inPage || !tabId) return;
+  persist({ clearTabId: tabId });
+  if (chrome.tabs?.sendMessage) chrome.tabs.sendMessage(tabId, { type: 'commentary-render', payload: null }).catch(() => {});
+}
+
 function retarget(tabId, href, markLoading) {
+  const previousTabId = session.tabId;
   session.navs = (session.navs || 0) + 1;
+  if (previousTabId && previousTabId !== tabId) clearTabCard(previousTabId);
   session.tabId = tabId;
   session.lastUrl = href || '';
-  if (markLoading)   session.loading = true;
+  if (markLoading) session.loading = true;
   session.loadEpisode = Date.now();
   session.settlingUntil = Date.now() + SETTLE_MS;
   session.fen = null;
@@ -292,8 +300,17 @@ async function syncFollow() {
   retarget(active.id, active.url || '', active.status === 'loading');
 }
 
+function staleRead() {
+  const err = new Error('Target changed while reading.');
+  err.stale = true;
+  return err;
+}
+
 async function readPage() {
-  const response = await ask('read', { tabId: session.tabId, boardIndex: session.boardIndex });
+  const targetTabId = session.tabId;
+  const targetNav = session.navs || 0;
+  const response = await ask('read', { tabId: targetTabId, boardIndex: session.boardIndex });
+  if (!session.running || targetTabId !== session.tabId || targetNav !== (session.navs || 0)) throw staleRead();
   return merge(response.boards, response.plays);
 }
 
@@ -413,7 +430,8 @@ async function tick() {
     }
     let read;
     try { read = planFrom(await readPage()); }
-    catch {
+    catch (err) {
+      if (err?.stale) return;
       session.detection = { kind: 'unsure', label: 'Engine output is off — not clearly a game you are only watching.', reason: 'unsure-page' };
       halt();
       emit({ compute: false, release: false, reason: 'unsure-page' }, null);
@@ -432,7 +450,11 @@ async function tick() {
       if (!plan.release.release) emit(plan.release, null);
       const model = await buildRecap(moves, plan.fen);
       let fresh;
-      try { fresh = planFrom(await readPage()); } catch { fresh = null; }
+      try { fresh = planFrom(await readPage()); }
+      catch (err) {
+        if (err?.stale) return;
+        fresh = null;
+      }
       if (!fresh || fresh.plan.action !== 'recap' || !fresh.plan.release.compute) {
         halt();
         session.recapModel = null;
@@ -464,6 +486,7 @@ function begin(message) {
   session.inPage = message.inPage !== false;
   session.relay = message.relay !== false;
   session.lastUrl = '';
+  session.navs = 0;
   session.loading = false;
   session.loadEpisode = 0;
   session.startedAt = Date.now();
@@ -507,11 +530,12 @@ function onTabUpdated(tabId, info, tab) {
   }
   if (tabId !== session.tabId) return;
   if (info.url) noteLocation(session.tabId, info.url);
-  if (info.status === 'loading' && !session.loadEpisode) {
+  if (info.status === 'loading') {
     session.loading = true;
     session.loadEpisode = Date.now();
     session.fen = null;
     session.gameEndedAt = null;
+    session.observedAt = null;
     session.recapKey = '';
     session.recapModel = null;
     hold('checking');
@@ -534,6 +558,16 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     return;
   }
+  if (message?.type === 'commentary-tab-removed') {
+    if (!session.running || message.tabId !== session.tabId) return;
+    const next = message.replacement;
+    if (session.follow === 'window' && Number.isInteger(next?.id) && next.id !== message.tabId) {
+      retarget(next.id, next.url || '', next.status === 'loading');
+      return;
+    }
+    shutdown();
+    return;
+  }
   if (message?.target !== 'engine-host') return;
   if (message.type === 'commentary-ping') respond({ ok: true });
   else if (message.type === 'commentary-start') { begin(message); respond({ ok: true }); }
@@ -542,6 +576,3 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 
-chrome.tabs?.onRemoved?.addListener((tabId) => {
-  if (session.running && tabId === session.tabId) shutdown();
-});

@@ -4,7 +4,7 @@ import { applyNavigation, detectPageState, pickTarget, sameWatchedPage, watchKey
 
 const live = 'https://www.chess.com/game/live/555';
 
-test('each page kind is named, and loading or an own game never computes', () => {
+test('each page kind is named, and loading or an own ongoing game never computes', () => {
   const cases = [
     [{ url: 'https://www.chess.com/tv', loggedOut: true }, 'broadcast', true],
     [{ url: live, username: 'Nora', players: ['Magnus', 'Hikaru'], gameOver: false }, 'spectating', true],

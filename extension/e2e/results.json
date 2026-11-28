@@ -38,8 +38,10 @@
       "kind": "analysis",
       "reason": "thinking",
       "showEngine": false,
+      "updatedAt": 1795881415301,
+      "previousUpdatedAt": 1795881414493,
       "pass": true,
-      "note": "Same tab reloaded. Commentary was already running.",
+      "note": "Same tab reloaded. The post-reload record must be newer than the one captured before navigation.",
       "previousKind": "analysis"
     },
     {
@@ -248,10 +250,10 @@
     }
   ],
   "screenshots": [
-    "/workspace/extension/docs/popup-targets.png",
-    "/workspace/extension/docs/live-analysis.png",
-    "/workspace/extension/docs/live-finished.png",
-    "/workspace/extension/docs/fixture-own-game.png"
+    "extension/docs/popup-targets.png",
+    "extension/docs/live-analysis.png",
+    "extension/docs/live-finished.png",
+    "extension/docs/fixture-own-game.png"
   ],
   "fairPlay": {
     "ownOngoingFixtures": 2,
