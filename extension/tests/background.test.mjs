@@ -56,7 +56,8 @@ globalThis.chrome = {
     },
   },
 };
-const { handleTrackerMessage, handleCommentaryMessage, handleBridgeMessage, inspectBoard, tabIsGrantedChess } = await import('../dist/background.js');
+const { handleTrackerMessage, handleCommentaryMessage, handleBridgeMessage, handleRecorderMessage, inspectBoard, tabIsGrantedChess } = await import('../dist/background.js');
+const { noteTabUrl } = await import('../dist/recorder-service.js');
 const { normalizeOverrides } = await import('../dist/overrides.js');
 const popup = { id: 'id', url: 'chrome-extension://id/popup.html' };
 
@@ -149,4 +150,74 @@ test('extension pages can follow without sender.tab and sessions are stored outs
   assert.ok(stored[`tracker:${session}`]);
   await listeners.removed(8);
   assert.equal(stored[`tracker:${session}`], undefined);
+});
+test('recording controls are popup-only and settings are normalized', async () => {
+  await assert.rejects(handleRecorderMessage({ type: 'recorder-status' }, { id: 'id', url: 'https://stockfish.humza.website/' }), /popup/);
+  const saved = await handleRecorderMessage({
+    type: 'recorder-settings',
+    settings: { enabled: false, endpoint: 'http://evil.example', token: 'x'.repeat(300) },
+  }, popup);
+  assert.equal(saved.settings.enabled, false);
+  assert.equal(saved.settings.endpoint, '');
+  assert.equal(saved.settings.token.length, 200);
+  const valid = await handleRecorderMessage({
+    type: 'recorder-settings',
+    settings: { enabled: true, endpoint: 'https://recorder.example/', token: ' secret ' },
+  }, popup);
+  assert.equal(valid.settings.endpoint, 'https://recorder.example');
+  assert.equal(valid.settings.token, 'secret');
+  await handleRecorderMessage({ type: 'recorder-settings', settings: { enabled: true, endpoint: '', token: '' } }, popup);
+});
+test('a chess app can be registered and removed from the popup', async () => {
+  const added = await handleRecorderMessage({
+    type: 'recorder-add-site',
+    site: { origin: 'https://lichess.org', name: 'Lichess' },
+  }, popup);
+  assert.deepEqual(added.sites.custom.map((site) => site.id), ['site-lichess-org']);
+  assert.ok(added.sites.builtin.some((site) => site.id === 'chess-com'));
+  const removed = await handleRecorderMessage({ type: 'recorder-remove-site', id: 'site-lichess-org' }, popup);
+  assert.equal(removed.sites.custom.length, 0);
+});
+test('a registered tab records its moves, stops, and can be exported', async () => {
+  await assert.rejects(handleRecorderMessage({ type: 'recorder-start', tabId: 8 }, popup), /not a registered/);
+  const started = await handleRecorderMessage({ type: 'recorder-start', tabId: 77 }, popup);
+  assert.equal(started.recording, true);
+  assert.equal(started.moveCount, 2);
+  const live = await handleRecorderMessage({ type: 'recorder-status' }, popup);
+  assert.equal(live.live.length, 1);
+  assert.equal(live.live[0].moveCount, 2);
+  const stopped = await handleRecorderMessage({ type: 'recorder-stop', tabId: 77 }, popup);
+  assert.equal(stopped.ok, true);
+  const after = await handleRecorderMessage({ type: 'recorder-status' }, popup);
+  assert.equal(after.recent.length, 1);
+  assert.equal(after.recent[0].moveCount, 2);
+  const pgn = await handleRecorderMessage({ type: 'recorder-pgn', id: after.recent[0].id }, popup);
+  assert.match(pgn.pgn, /1\. e4 c5/);
+  const exported = await handleRecorderMessage({ type: 'recorder-export' }, popup);
+  assert.equal(exported.games.length, 1);
+  assert.equal(exported.games[0].moves.length, 2);
+});
+test('opening a registered chess app wakes the extension before a game starts', async () => {
+  const before = reads;
+  const response = await new Promise((resolve) => {
+    const keep = listeners.message(
+      { type: 'site-activity', href: 'https://www.chess.com/', hasBoard: false },
+      { id: 'id', tab: { id: 7, url: 'https://www.chess.com/' } },
+      resolve,
+    );
+    assert.equal(keep, true);
+  });
+  assert.equal(response.ok, true);
+  assert.equal(response.reason, 'awake');
+  assert.equal(response.recording, false);
+  assert.equal(reads, before);
+  assert.equal(stored.recorderState.kind, 'awake');
+  assert.equal(stored.recorderState.site.id, 'chess-com');
+  await noteTabUrl(7, 'https://mail.example/inbox');
+  assert.equal(stored.recorderState.kind, 'idle');
+  assert.equal(stored.recorderState.site, null);
+  const quiet = await handleRecorderMessage({ type: 'recorder-start', tabId: 9 }, popup);
+  assert.equal(quiet.recording, false);
+  assert.equal(quiet.reason, 'awake');
+  assert.equal(stored.recorderState.kind, 'awake');
 });

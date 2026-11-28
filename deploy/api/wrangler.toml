@@ -1,0 +1,14 @@
+name = "stockfish-recorder"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Secrets are set once per deployment and are never written to this file:
+#   npx wrangler secret put DATABASE_URL
+#   npx wrangler secret put RECORDER_TOKEN
+#
+# DATABASE_URL is the Neon connection string. RECORDER_TOKEN is a long random
+# string; paste the same value into the extension popup.
+#
+# Local development: copy .dev.vars.example to .dev.vars and fill both values.

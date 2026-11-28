@@ -3,6 +3,11 @@ import { collectPlayContext, readBoard } from './board-reader.js';
 import { bridgeSnapshot, extraOriginAllowed, normalizeAccess, normalizeOrigin, originAllowed } from './bridge.js';
 import { inspectBoard } from './inspect.js';
 import { normalizeOverrides, runtimeFrom } from './overrides.js';
+import {
+  addRecorderSite, finalizeTab, flushRecorderSync, noteTabUrl, pruneRecorder, recordActivity,
+  recorderExport, recorderPgn, recorderStatus, removeRecorderSite,
+  saveRecorderSettings, scanRecorderTabs, startRecording, stopRecording, syncRecorderScripts,
+} from './recorder-service.js';
 
 export { inspectBoard };
 
@@ -14,6 +19,9 @@ chrome.runtime.onInstalled.addListener(() => {
     title: 'Analyse with Stockfish',
     contexts: ['selection'],
   });
+  syncRecorderScripts().catch(() => {});
+  scanOpenTabs().catch(() => {});
+  pruneRecorder().then(() => flushRecorderSync()).catch(() => {});
 });
 
 
@@ -428,6 +436,36 @@ export async function handleBridgeMessage(message, sender) {
   return { ok: true, tabId: tab.id };
 }
 
+export async function handleRecorderMessage(message, sender) {
+  if (!popupSender(sender)) throw new Error('Open the extension popup to manage recording.');
+  switch (message.type) {
+    case 'recorder-status':
+      return recorderStatus();
+    case 'recorder-settings':
+      return { settings: await saveRecorderSettings(message.settings) };
+    case 'recorder-start':
+      return startRecording(message.tabId);
+    case 'recorder-stop':
+      return stopRecording(message.tabId);
+    case 'recorder-add-site':
+      return addRecorderSite(message.site || message.origin);
+    case 'recorder-remove-site':
+      return removeRecorderSite(message.id);
+    case 'recorder-pgn':
+      return { pgn: await recorderPgn(message.id) };
+    case 'recorder-export':
+      return recorderExport();
+    case 'recorder-sync':
+      return flushRecorderSync({ force: true });
+    default:
+      throw new Error('Unknown recording request.');
+  }
+}
+
+async function scanOpenTabs() {
+  return scanRecorderTabs();
+}
+
 async function readChosenTab(tabId, boardIndex) {
   const target = { tabId, allFrames: true };
   const [boards, plays] = await Promise.all([
@@ -478,8 +516,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (!message || message.target === 'engine-host') return false;
+  if (message.type === 'site-activity') {
+    if (sender.id !== chrome.runtime.id || !sender.tab?.id) return false;
+    recordActivity(sender.tab, message.href, { hasBoard: message.hasBoard !== false }).then(respond, (err) => respond({ ok: false, error: err?.message || 'Recording failed.' }));
+    return true;
+  }
   if (message.type === 'commentary-start' || message.type === 'commentary-stop' || message.type === 'commentary-tabs' || message.type === 'commentary-settings' || message.type === 'commentary-analyse-now') {
     handleCommentaryMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Commentary failed.' }));
+    return true;
+  }
+  if (typeof message.type === 'string' && message.type.startsWith('recorder-')) {
+    handleRecorderMessage(message, sender).then(respond, (err) => respond({ error: err?.message || 'Recording failed.' }));
     return true;
   }
   if (typeof message.type === 'string' && message.type.startsWith('bridge-')) {
@@ -491,6 +538,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 chrome.tabs.onRemoved.addListener(async (tabId, removeInfo) => {
+  finalizeTab(tabId, 'tab-closed').catch(() => {});
   const sessions = await chrome.storage.session.get(null);
   const keys = Object.entries(sessions).filter(([key, saved]) => key.startsWith('tracker:') && (saved.viewerTabId === tabId || saved.sourceTabId === tabId)).map(([key]) => key);
   if (keys.length) await chrome.storage.session.remove(keys);
@@ -516,6 +564,7 @@ chrome.tabs.onUpdated?.addListener((tabId, info, tab) => {
     info,
     tabInfo: { windowId: tab.windowId, active: !!tab.active, url: tab.url || '', status: tab.status || '' },
   });
+  if (info.url) noteTabUrl(tabId, info.url).catch(() => {});
 });
 
 chrome.tabs.onActivated?.addListener((info) => {
@@ -524,6 +573,17 @@ chrome.tabs.onActivated?.addListener((info) => {
 
 chrome.alarms?.onAlarm?.addListener((alarm) => {
   if (alarm?.name === 'commentary-keepalive') resumeCommentary();
+  if (alarm?.name === 'recorder-sync') flushRecorderSync({ force: true }).catch(() => {});
+});
+
+chrome.runtime.onStartup?.addListener(() => {
+  syncRecorderScripts().catch(() => {});
+  scanOpenTabs().catch(() => {});
+  pruneRecorder().then(() => flushRecorderSync()).catch(() => {});
+});
+
+chrome.permissions?.onRemoved?.addListener(() => {
+  syncRecorderScripts().catch(() => {});
 });
 
 syncBridgeScripts();

@@ -1,0 +1,19 @@
+{
+  "name": "stockfish-recorder-api",
+  "private": true,
+  "description": "Cloudflare Worker that stores recorded chess games in Neon Postgres",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "wrangler deploy --dry-run",
+    "migrate": "node scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4.151.3"
+  }
+}

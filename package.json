@@ -21,7 +21,11 @@
     "test:e2e": "npm run build:extension && node extension/e2e/commentary.mjs",
     "package": "npm run build:extension && node scripts/package-extension.mjs",
     "deploy": "npm run deploy --prefix deploy",
-    "deploy:check": "npm run check --prefix deploy"
+    "deploy:check": "npm run check --prefix deploy",
+    "api:install": "npm install --prefix deploy/api",
+    "api:deploy": "npm run deploy --prefix deploy/api",
+    "api:check": "npm run check --prefix deploy/api",
+    "api:migrate": "npm run migrate --prefix deploy/api"
   },
   "devDependencies": {
     "playwright": "^1.65.1"

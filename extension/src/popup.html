@@ -6,6 +6,27 @@
 <label>Board<select id="board"><option value="0">Main board</option></select></label>
 <label>Open in<select id="destination"><option value="extension">Extension studio · works offline</option><option value="website">stockfish.humza.website</option></select></label>
 <button id="start" class="primary" disabled>Start tracking ↗</button><button id="open">Open studio without tracking</button>
+<section id="recording">
+  <h2>Live game recording</h2>
+  <p class="hint">Open a registered chess app and play. Every move is saved here as it happens, and then to your own Neon database if you connect one. Recording never feeds the engine, the commentary card, or the OBS relay, so your own game stays unanalysed.</p>
+  <div id="rec-status" role="status">Looking for a registered app…</div>
+  <label class="check"><input id="rec-enabled" type="checkbox"> Record games automatically</label>
+  <div class="row"><button id="rec-start" type="button">Start recording this tab</button><button id="rec-stop" type="button" disabled>Stop</button></div>
+  <h3>Registered apps</h3>
+  <ul id="rec-sites" class="list"></ul>
+  <label>Add a chess app<input id="rec-site" type="url" placeholder="https://lichess.org" spellcheck="false"></label>
+  <label>Name<input id="rec-site-name" type="text" placeholder="Lichess" maxlength="40" spellcheck="false"></label>
+  <button id="rec-site-add" type="button">Register this app</button>
+  <h3>Cloud sync <span class="optional">optional</span></h3>
+  <p class="hint">Point this at your own recorder API to keep a copy in Neon. Leave both fields empty to keep every game in this browser only.</p>
+  <label>API endpoint<input id="rec-endpoint" type="url" placeholder="https://recorder.example.workers.dev" spellcheck="false"></label>
+  <label>API token<input id="rec-token" type="password" autocomplete="off" spellcheck="false"></label>
+  <div class="row"><button id="rec-save" type="button">Save cloud settings</button><button id="rec-sync" type="button">Sync now</button></div>
+  <p id="rec-cloud" class="hint" role="status"></p>
+  <h3>Games</h3>
+  <div id="rec-games" class="games"><p class="hint">No games recorded yet.</p></div>
+  <button id="rec-export" type="button">Export all games (JSON)</button>
+</section>
 <section class="commentary">
   <h2>Commentary overlay</h2>
   <p class="hint">Choose a tab, or follow whichever tab is focused in a window. Live engine output stays off while you are playing. Spectating, broadcasts, the analysis board, and a finished game are the only times it speaks.</p>

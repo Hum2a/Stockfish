@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Analysis Board",
-  "version": "1.4.0",
-  "description": "Stockfish chess studio with opt-in tracking and a commentary overlay for spectating, broadcasts, and finished games.",
+  "version": "1.5.0",
+  "description": "Stockfish chess studio with automatic game recording, opt-in Neon sync, and a commentary overlay for spectating, broadcasts, and finished games.",
   "permissions": ["contextMenus", "activeTab", "scripting", "storage", "offscreen", "tabs", "alarms"],
   "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
@@ -18,6 +18,10 @@
   }, {
     "matches": ["https://www.chess.com/*", "https://chess.com/*"],
     "js": ["overlay-style.js", "commentary-card.js", "inpage.js"],
+    "run_at": "document_idle"
+  }, {
+    "matches": ["https://www.chess.com/*", "https://chess.com/*"],
+    "js": ["site-watch.js"],
     "run_at": "document_idle"
   }],
   "background": {

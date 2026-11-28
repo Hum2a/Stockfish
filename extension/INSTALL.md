@@ -40,6 +40,29 @@ That `extension/dist` folder is what the browser loads. Do not pick `extension` 
 
 Click the extension icon, then **Open studio without tracking**. The analysis board should open. To follow a live game, open a Chess.com board tab, click the extension again, and choose **Start tracking**.
 
+## Recording games
+
+Recording is on by default for Chess.com. Open Chess.com and the toolbar badge
+shows `ON`. Open a game and play; the badge changes to `REC` and each move is
+saved as it is played. No popup is needed.
+
+To add another chess app:
+
+1. Click the extension and find **Live game recording**.
+2. Enter the app's address, such as `https://lichess.org`, and a name.
+3. Click **Register this app** and choose **Allow** when Chrome asks for access
+   to that origin.
+4. Open the app and play. The badge changes to `REC` when a game is detected.
+
+The popup lists recent games. **Copy PGN** copies one game; **Export all games**
+downloads a JSON file. **Stop** ends recording for the current game and leaves
+that game alone until you start it again.
+
+Games are stored in this browser first. To also keep them in Neon, follow
+[`deploy/api/README.md`](../deploy/api/README.md), then paste the Worker URL and
+token into **Cloud sync** and click **Save cloud settings**. Allow the endpoint
+host when Chrome asks. Without those two fields, nothing leaves the browser.
+
 ## Commentary and OBS
 
 Build and load the extension as above, then:

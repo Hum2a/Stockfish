@@ -5,7 +5,8 @@ Chess analysis tools built on Stockfish 19, for teaching.
 | Folder | What it is |
 | --- | --- |
 | [`web-app/`](web-app/) | Analysis board that runs locally at http://localhost:8080 |
-| [`extension/`](extension/) | Chrome / Edge extension with the same board built in and opt-in tracking of a selected chessboard tab. |
+| [`extension/`](extension/) | Chrome / Edge extension with the same board built in, automatic game recording, and opt-in tracking of a selected chessboard tab. |
+| [`deploy/api/`](deploy/api/) | Optional Cloudflare Worker and Neon schema that store recorded games in Postgres. |
 | [`Stockfish/`](Stockfish/) | The official Stockfish engine source, as a git submodule. For reference; the apps use the prebuilt WebAssembly engine from npm. |
 
 ## Setup
@@ -21,7 +22,7 @@ npm start
 
 Open <http://localhost:8080>. `npm run setup` works on Windows, macOS, and Linux, before installing any dependencies. It installs exact app versions from the lockfile, creates `.env` from `.env.example` if missing, generates `web-app/vendor/`, builds `web-app/dist/` and `extension/dist/`, and runs the app and extension tests. Rerunning it preserves your existing `.env` and rebuilds generated files. Internet access is required for dependency downloads.
 
-No API keys are required. The local server automatically reads the root `.env`; change `PORT` there if needed. Existing shell environment variables take priority. `.env` stays out of Git. Browser game history, Cloudflare credentials, and machine-specific caches are personal state, not shared setup files. Deployment caches under `deploy/.cloudflare/` are recreated by the deployment commands.
+No API keys are required for the board, extension, or local server. The optional recorder API in `deploy/api` needs your own Neon connection string and a Cloudflare account; see its README. The local server automatically reads the root `.env`; change `PORT` there if needed. Existing shell environment variables take priority. `.env` stays out of Git. Browser game history, Cloudflare credentials, and machine-specific caches are personal state, not shared setup files. Deployment caches under `deploy/.cloudflare/` are recreated by the deployment commands.
 
 Allow free disk space on both the project drive and the npm cache drive for the engine and deployment-tool downloads. If installation fails, fix the reported issue and rerun the same setup command.
 
@@ -46,6 +47,24 @@ Then reload the extension in `chrome://extensions`. Setup does not sign in or pu
 | `npm run build:extension` | Same as `npm run build` |
 | `npm run build:web` | Builds the website into `web-app/dist/` |
 | `npm test` | Builds the extension, then runs every workspace's tests |
+| `npm run api:install` | Installs the optional recorder Worker's dependencies in `deploy/api/` |
+| `npm run api:check` | Dry-runs the recorder Worker deployment |
+| `npm run api:deploy` | Deploys the recorder Worker to Cloudflare |
+| `npm run api:migrate` | Applies `deploy/api/schema.sql` to `DATABASE_URL` |
+
+## Game recording
+
+The extension can record games you play on Chess.com or another registered
+chess app. Opening the app wakes the extension. A game board starts recording,
+and each move is saved locally as it is played. Positions are never sent to the
+engine, the commentary card, or the OBS relay.
+Open the extension popup to see the live status, add a site, copy a PGN, or
+export the archive.
+
+Cloud storage is optional. [`deploy/api/README.md`](deploy/api/README.md) walks
+through creating a Neon database and deploying the Worker, then connecting it
+from the popup's **Cloud sync** section. Without that setup, everything stays in
+`chrome.storage.local` on the browser profile.
 
 ## Install the extension locally
 
