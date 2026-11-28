@@ -158,6 +158,10 @@ body.demo { min-height: 100vh; padding: 28px; background: #1c1916; }
 }
 @keyframes sf-draw { to { stroke-dashoffset: 0; } }
 
+.sf-anchor.sf-still .sf-card,
+.sf-anchor.sf-still .sf-medallion,
+.sf-anchor.sf-still .sf-arrow line { animation: none; stroke-dashoffset: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .sf-card, .sf-medallion, .sf-arrow line { animation: none; stroke-dashoffset: 0; }
 }

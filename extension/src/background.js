@@ -1,6 +1,7 @@
 import { looksLikeFen } from './chess-utils.js';
 import { collectPlayContext, readBoard } from './board-reader.js';
 import { inspectBoard } from './inspect.js';
+import { normalizeOverrides, runtimeFrom } from './overrides.js';
 
 export { inspectBoard };
 
@@ -133,20 +134,47 @@ export async function handleCommentaryMessage(message, sender) {
     await chrome.storage.session.remove('commentaryTarget');
     return { ok: true };
   }
+  if (message.type === 'commentary-settings' || message.type === 'commentary-analyse-now') {
+    if (!popupSender(sender)) throw new Error('Change overrides from the extension popup.');
+    if (message.type === 'commentary-settings') {
+      const overrides = normalizeOverrides(message.overrides);
+      if (chrome.storage.local?.set) await chrome.storage.local.set({ commentaryOverrides: overrides });
+      try {
+        if (typeof chrome.runtime.sendMessage === 'function') {
+          await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-settings', overrides });
+        }
+      } catch { /* commentary is not running */ }
+      return { ok: true, overrides };
+    }
+    try {
+      if (typeof chrome.runtime.sendMessage === 'function') {
+        await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-analyse-now' });
+      }
+    } catch { /* commentary is not running */ }
+    return { ok: true };
+  }
   if (message.type !== 'commentary-start') throw new Error('Unknown commentary request.');
   if (!popupSender(sender)) throw new Error('Start commentary from the extension toolbar button.');
   if (!Number.isInteger(message.tabId)) throw new Error('Choose a tab, then start commentary.');
+  let storedOverrides = message.overrides;
+  try {
+    if (storedOverrides == null && chrome.storage.local?.get) {
+      storedOverrides = (await chrome.storage.local.get('commentaryOverrides')).commentaryOverrides;
+    }
+  } catch { storedOverrides = message.overrides; }
+  const runtime = runtimeFrom(storedOverrides);
   const target = {
     running: true,
     type: 'commentary-start',
     tabId: message.tabId,
     windowId: Number.isInteger(message.windowId) ? message.windowId : null,
-    follow: message.follow === 'window' ? 'window' : 'tab',
+    follow: runtime.follow,
     boardIndex: message.boardIndex || 0,
-    delayMs: message.delayMs || 0,
-    port: message.port || 8080,
-    inPage: message.inPage !== false,
-    relay: message.relay !== false,
+    delayMs: runtime.delayMs,
+    port: runtime.port,
+    inPage: runtime.inPage,
+    relay: runtime.relay,
+    overrides: runtime.settings,
   };
   await chrome.storage.session.set({ commentaryTarget: target });
   try {
@@ -224,7 +252,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (!message || message.target === 'engine-host') return false;
-  if (message.type === 'commentary-start' || message.type === 'commentary-stop' || message.type === 'commentary-tabs') {
+  if (message.type === 'commentary-start' || message.type === 'commentary-stop' || message.type === 'commentary-tabs' || message.type === 'commentary-settings' || message.type === 'commentary-analyse-now') {
     handleCommentaryMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Commentary failed.' }));
     return true;
   }

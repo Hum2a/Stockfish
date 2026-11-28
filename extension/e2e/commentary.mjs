@@ -28,6 +28,16 @@ const FIXTURES = [
   { name: 'non-game', kind: 'non-game', compute: false },
 ];
 
+async function shotLocator(locator, file) {
+  fs.mkdirSync(docsDir, { recursive: true });
+  fs.mkdirSync(artifactDir, { recursive: true });
+  const docs = path.join(docsDir, file);
+  const artifact = path.join(artifactDir, file);
+  await locator.screenshot({ path: docs });
+  fs.copyFileSync(docs, artifact);
+  return repoPath(docs);
+}
+
 function shot(page, file) {
   fs.mkdirSync(docsDir, { recursive: true });
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -87,8 +97,8 @@ async function runFixtures(page, id) {
 async function startOn(popup, urlPart) {
   await popup.waitForFunction((part) => [...document.querySelectorAll('#target option')].some((option) => (option.textContent || '').toLowerCase().includes(part)), urlPart, { timeout: 20000 });
   await popup.locator('#target').selectOption({ label: await popup.locator('#target option').evaluateAll((options, part) => options.find((option) => (option.textContent || '').toLowerCase().includes(part))?.textContent, urlPart) });
-  if (await popup.locator('#follow-window').isChecked()) await popup.locator('#follow-window').uncheck();
-  if (await popup.locator('#relay').isChecked()) await popup.locator('#relay').uncheck();
+  await popup.locator('#ov-follow').selectOption('tab');
+  await popup.locator('#ov-relay').selectOption('off');
   await popup.locator('#arm').click();
 }
 
@@ -117,6 +127,9 @@ async function main() {
     const tvResponse = await chess.goto('https://www.chess.com/tv', { waitUntil: 'domcontentloaded', timeout: 45000 });
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${id}/popup.html`, { waitUntil: 'load' });
+    await popup.locator('#overrides').waitFor();
+    await popup.waitForFunction(() => document.getElementById('fen-label').hidden && document.getElementById('pgn-label').hidden);
+    report.screenshots.push(await shotLocator(popup.locator('#overrides'), 'popup-overrides.png'));
     let tvState = null;
     let tvError = null;
     try {

@@ -20,6 +20,14 @@ The source reader also supports Chessground-style boards, `data-fen` boards, and
 
 Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. In the toolbar popup, choose the Chess.com tab — or follow whichever tab is focused in a window. The extension then decides for itself whether that page is a broadcast, a game you are spectating, the analysis board, a finished game, a puzzle, a page that is not a game, or your own ongoing game. It keeps reading as moves are played, and it starts over when that tab reloads, changes route, or opens another game.
 
+### Overrides
+
+The popup’s **Overrides** section has an **Auto** choice for each automatic decision, and **Reset all to auto** puts every control back. The choices are saved in `chrome.storage.local` and apply to a commentary session that is already running.
+
+Auto means: follow the tab you picked, detect the page, use the board’s orientation and side to move, read the position from the page, analyse when that position changes, search to depth 12 with 3 lines, show White’s eval in pawns, show the card with its animation, use no stream delay, recap your own finished game, and send the relay. You can instead pin the window’s focused tab, force spectating, broadcast, analysis, review, or off, flip the board, set the side to move, paste a FEN or PGN, freeze the position, pause, freeze, or demand analysis, set depth or movetime, MultiPV, threads, and hash, switch the eval to the side to move or to centipawns, hide the card or its animation, set a stream delay, turn the recap on or off, and turn the relay on or off.
+
+![Override controls, each set to Auto](docs/popup-overrides.png)
+
 ![Choose the Chess.com tab to watch](docs/popup-targets.png)
 
 ![Commentary card in the extension popup](docs/popup.png)
@@ -37,7 +45,9 @@ Chess.com forbids engine assistance in your own games. This extension follows th
 
 Live best-move analysis runs only when you are spectating someone else’s game, watching a broadcast or TV game, standing on the analysis board, or reviewing a finished game. When the logged-in account is a player in an ongoing live or daily game, the card shows no move, eval, or arrow, and Stockfish is not started. The same silence is the default when the page is unclear — a missing username, an unreadable player list, or an unexpected URL.
 
-A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off. There is no switch to force the engine on.
+A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off unless you explicitly override the page type.
+
+One choice cannot be overridden. When the logged-in account is a player in an ongoing live or daily game, including when the result is still unreadable, every override is ignored. Stockfish does not start, and the card does not show a move, eval, or arrow. The popup says the page override is ignored. Forcing spectating, analysis, review, a pasted FEN, or analyse-on-demand does not bypass that. An unclear page that is not your game can be forced on. After your own game has ended, the recap and the other overrides apply again.
 
 After your own game ends, the recap lists the sharpest mistakes (“The best move was Nf3”) once the delay has passed. Opening the same game on the analysis board is also allowed, because that page is not an ongoing game.
 

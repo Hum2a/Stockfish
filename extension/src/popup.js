@@ -1,5 +1,6 @@
 import { inspectBoard, activeChessTab, requestTabAccess } from './inspect.js';
 import { demoLiveModel } from './commentary-format.js';
+import { OVERRIDE_DEFAULTS, normalizeOverrides, runtimeFrom } from './overrides.js';
 
 const { renderCard } = globalThis.StockfishCard;
 const $ = (id) => document.getElementById(id);
@@ -25,7 +26,7 @@ function tabsInWindow() {
 
 function chosenTab() {
   const tabs = tabsInWindow();
-  if ($('follow-window').checked) return tabs.find((tab) => tab.active) || tabs[0] || null;
+  if ($('ov-follow')?.value === 'window') return tabs.find((tab) => tab.active) || tabs[0] || null;
   return catalog.tabs.find((tab) => tab.id === Number($('target').value)) || null;
 }
 
@@ -51,7 +52,7 @@ function renderTargets() {
   }
   const keep = tabs.find((tab) => tab.id === previous) || tabs.find((tab) => tab.active && tab.chess) || tabs.find((tab) => tab.chess) || tabs.find((tab) => tab.active) || tabs[0];
   if (keep) $('target').value = String(keep.id);
-  $('target').disabled = $('follow-window').checked;
+  $('target').disabled = $('ov-follow')?.value === 'window';
   const chosen = chosenTab();
   $('arm').disabled = !chosen;
   if (!chosen) {
@@ -84,7 +85,7 @@ async function boot() {
   try { await loadTargets(); } catch (err) { $('fair').textContent = err.message || 'Could not list tabs.'; }
   $('window').onchange = renderTargets;
   $('target').onchange = renderTargets;
-  $('follow-window').onchange = renderTargets;
+  bindOverrides();
   setInterval(() => { loadTargets().catch(() => {}); }, 1000);
 
   $('open').onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL('analysis.html') }); window.close(); };
@@ -98,9 +99,15 @@ async function boot() {
     } catch (err) { $('source').textContent = err.message; $('start').disabled = false; }
   };
 
-  const settings = await chrome.storage.local.get(['commentaryDelay', 'commentaryPort']);
-  if (settings.commentaryDelay != null) $('delay').value = settings.commentaryDelay;
-  if (settings.commentaryPort) $('port').value = settings.commentaryPort;
+  const saved = await chrome.storage.local.get(['commentaryOverrides', 'commentaryDelay', 'commentaryPort']);
+  const initial = normalizeOverrides(saved.commentaryOverrides || {
+    ...OVERRIDE_DEFAULTS,
+    delay: saved.commentaryDelay ? 'custom' : 'auto',
+    delaySec: saved.commentaryDelay || 0,
+    port: saved.commentaryPort || 8080,
+  });
+  writeOverrides(initial);
+  syncOverrideFields();
 
   async function refresh() {
     const stored = await chrome.storage.session.get('commentaryState');
@@ -109,6 +116,9 @@ async function boot() {
     const detected = state.detection?.label;
     const status = state.payload?.status;
     $('fair').textContent = detected && status && detected !== status ? `${detected} — ${status}` : (detected || status || (state.running ? 'Commentary on' : 'Commentary is off.'));
+    const ignored = state.overrideIgnored || state.payload?.overrideIgnored;
+    $('override-note').hidden = !ignored;
+    $('override-note').textContent = ignored ? 'Engine output is off while you are playing. The page override is ignored.' : '';
     $('disarm').disabled = !state.running;
     if (state.payload) renderCard($('card'), state.payload);
   }
@@ -121,22 +131,17 @@ async function boot() {
     $('arm').disabled = true;
     try {
       if (!chosen.chess) await requestTabAccess(chosen);
-      if ($('relay').checked) {
+      const overrides = await persistOverrides();
+      const runtime = runtimeFrom(overrides);
+      if (runtime.relay) {
         try { await chrome.permissions.request({ origins: ['http://127.0.0.1/*', 'http://localhost/*'] }); } catch { /* the on-page card still works without the relay */ }
       }
-      const delaySec = Math.max(0, Math.min(600, Number($('delay').value) || 0));
-      const port = Number($('port').value) || 8080;
-      await chrome.storage.local.set({ commentaryDelay: delaySec, commentaryPort: port });
       const response = await chrome.runtime.sendMessage({
         type: 'commentary-start',
         tabId: chosen.id,
         windowId: chosen.windowId,
-        follow: $('follow-window').checked ? 'window' : 'tab',
         boardIndex: Number($('board').value),
-        delayMs: delaySec * 1000,
-        port,
-        inPage: $('inpage').checked,
-        relay: $('relay').checked,
+        overrides,
       });
       if (response?.error) throw new Error(response.error);
       $('disarm').disabled = false;
@@ -154,4 +159,83 @@ async function boot() {
     $('fair').textContent = 'Commentary is off.';
     renderCard($('card'), { showEngine: false, reason: 'stopped', status: 'Commentary is off.' });
   };
+}
+
+const OVERRIDE_FIELDS = [
+  ['follow', 'ov-follow'],
+  ['page', 'ov-page'],
+  ['orientation', 'ov-orientation'],
+  ['turn', 'ov-turn'],
+  ['position', 'ov-position'],
+  ['analysis', 'ov-analysis'],
+  ['limit', 'ov-limit'],
+  ['multipv', 'ov-multipv'],
+  ['threads', 'ov-threads'],
+  ['hash', 'ov-hash'],
+  ['evalPerspective', 'ov-perspective'],
+  ['evalFormat', 'ov-format'],
+  ['card', 'ov-card'],
+  ['animate', 'ov-animate'],
+  ['delay', 'ov-delay'],
+  ['recap', 'ov-recap'],
+  ['relay', 'ov-relay'],
+];
+
+function readOverrides() {
+  const raw = {};
+  for (const [key, id] of OVERRIDE_FIELDS) raw[key] = $(id).value;
+  raw.fenText = $('ov-fen').value;
+  raw.pgnText = $('ov-pgn').value;
+  raw.limitValue = $('ov-limit-value').value;
+  raw.delaySec = $('ov-delay-sec').value;
+  raw.port = $('ov-port').value;
+  return normalizeOverrides(raw);
+}
+
+function writeOverrides(settings) {
+  const values = normalizeOverrides(settings);
+  for (const [key, id] of OVERRIDE_FIELDS) $(id).value = String(values[key]);
+  $('ov-fen').value = values.fenText;
+  $('ov-pgn').value = values.pgnText;
+  $('ov-limit-value').value = String(values.limitValue);
+  $('ov-delay-sec').value = String(values.delaySec);
+  $('ov-port').value = String(values.port);
+}
+
+function syncOverrideFields() {
+  const position = $('ov-position').value;
+  $('fen-label').hidden = position !== 'fen';
+  $('pgn-label').hidden = position !== 'pgn';
+  $('analyse-now').hidden = $('ov-analysis').value !== 'demand';
+  $('limit-label').hidden = $('ov-limit').value === 'auto';
+  $('delay-label').hidden = $('ov-delay').value !== 'custom';
+  if (typeof renderTargets === 'function') renderTargets();
+}
+
+async function persistOverrides() {
+  const overrides = readOverrides();
+  await chrome.runtime.sendMessage({ type: 'commentary-settings', overrides });
+  return overrides;
+}
+
+function bindOverrides() {
+  const onChange = () => {
+    syncOverrideFields();
+    persistOverrides().catch(() => {});
+  };
+  for (const [, id] of OVERRIDE_FIELDS) $(id).addEventListener('change', onChange);
+  $('ov-fen').addEventListener('change', onChange);
+  $('ov-pgn').addEventListener('change', onChange);
+  $('ov-limit-value').addEventListener('change', onChange);
+  $('ov-delay-sec').addEventListener('change', onChange);
+  $('ov-port').addEventListener('change', onChange);
+  $('reset-overrides').onclick = () => {
+    writeOverrides(OVERRIDE_DEFAULTS);
+    syncOverrideFields();
+    persistOverrides().catch(() => {});
+  };
+  $('analyse-now').onclick = () => {
+    chrome.runtime.sendMessage({ type: 'commentary-analyse-now' }).catch(() => {});
+  };
+  syncOverrideFields();
 }

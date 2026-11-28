@@ -76,9 +76,12 @@ export class Engine {
     if (!job) return;
     this.current = job;
     this.searching = true;
+    if (job.threads) this.send(`setoption name Threads value ${job.threads}`);
+    if (job.hash) this.send(`setoption name Hash value ${job.hash}`);
     this.send(`setoption name MultiPV value ${job.multipv}`);
     this.send(`position fen ${job.fen}`);
-    this.send(`go depth ${job.depth}`);
+    if (job.movetime) this.send(`go movetime ${job.movetime}`);
+    else this.send(`go depth ${job.depth}`);
   }
 
   handle(line) {

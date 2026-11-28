@@ -4,14 +4,14 @@
 import { Engine } from './engine.js';
 import { uciToSan, whiteScore } from './chess-utils.js';
 import { collectPlayContext, readBoard } from './board-reader.js';
-import { planTick, toPublicUpdate } from './fair-play.js';
+import { toPublicUpdate, statusText } from './fair-play.js';
 import { detectPageState, sameWatchedPage } from './page-state.js';
+import { normalizeOverrides, planCommentary, presentEval, runtimeFrom } from './overrides.js';
 import {
   buildLiveModel, buildRecapModel, fenForSnapshot, findKeyMistakes,
   positionsFromSans, sideToMoveFromClock,
 } from './commentary-format.js';
 
-const LIVE_DEPTH = 12;
 const RECAP_DEPTH = 8;
 const POLL_MS = 800;
 
@@ -27,6 +27,9 @@ const session = {
   port: 8080,
   inPage: true,
   relay: true,
+  overrides: null,
+  animate: true,
+  analyseNow: false,
   lastUrl: '',
   loading: false,
   settlingUntil: 0,
@@ -84,6 +87,17 @@ function halt() {
   engine?.stop();
 }
 
+function engineOptions(multipv) {
+  const engine = runtimeFrom(session.overrides).engine;
+  return {
+    depth: engine.depth,
+    movetime: engine.movetime,
+    multipv: multipv || engine.multipv,
+    threads: engine.threads,
+    hash: engine.hash,
+  };
+}
+
 function analyseLive(fen) {
   if (session.searchingFen === fen && session.lines.size) return;
   ensureEngine();
@@ -91,7 +105,7 @@ function analyseLive(fen) {
   const gen = session.gen + 1;
   session.gen = gen;
   session.searchingFen = fen;
-  engine.analyse({ fen, depth: LIVE_DEPTH, multipv: 3, gen, once: false });
+  engine.analyse({ fen, ...engineOptions(), gen, once: false });
 }
 
 function searchOnce(fen) {
@@ -99,7 +113,19 @@ function searchOnce(fen) {
   halt();
   const gen = session.gen + 1;
   session.gen = gen;
-  const job = { fen, depth: RECAP_DEPTH, multipv: 1, gen, once: true, best: null };
+  const options = engineOptions(1);
+  const limit = runtimeFrom(session.overrides).settings.limit;
+  const job = {
+    fen,
+    depth: limit === 'depth' ? options.depth : RECAP_DEPTH,
+    movetime: options.movetime,
+    multipv: 1,
+    threads: options.threads,
+    hash: options.hash,
+    gen,
+    once: true,
+    best: null,
+  };
   return new Promise((resolve) => {
     const timerId = setTimeout(() => {
       if (pendingOnce) {
@@ -150,8 +176,13 @@ function persist(state) {
 }
 
 function emit(release, model) {
-  const payload = toPublicUpdate(release, model);
+  const payload = toPublicUpdate(release, presentEval(model, session.overrides, session.fen));
   if (session.detection?.kind) payload.kind = session.detection.kind;
+  payload.animate = session.animate !== false;
+  if (session.overrideIgnored) {
+    payload.overrideIgnored = session.overrideIgnored;
+    payload.status = `${statusText(session.overrideIgnored)} The page override is ignored.`;
+  }
   persist({
     commentaryState: {
       running: session.running,
@@ -163,6 +194,7 @@ function emit(release, model) {
       url: session.lastUrl,
       detection: session.detection,
       inPage: session.inPage,
+      overrideIgnored: session.overrideIgnored || null,
     },
   });
   if (session.inPage && session.tabId && chrome.tabs?.sendMessage) {
@@ -178,6 +210,19 @@ function publishLive() {
   }
   const model = buildLiveModel(session.fen, [...session.lines.values()], session.orientation || 'w');
   emit(session.release, model);
+}
+
+function applyRuntime(raw) {
+  const runtime = runtimeFrom(raw);
+  const wasInPage = session.inPage;
+  session.overrides = runtime.settings;
+  session.follow = runtime.follow;
+  session.delayMs = runtime.delayMs;
+  session.port = runtime.port;
+  session.relay = runtime.relay;
+  session.animate = runtime.animate;
+  if (wasInPage && !runtime.inPage) clearTabCard(session.tabId);
+  session.inPage = runtime.inPage;
 }
 
 function relay(payload) {
@@ -324,9 +369,12 @@ function planFrom(merged) {
     moves: merged.play.moves,
     turn,
   });
-  const plan = planTick(session, {
+  const plan = planCommentary(session, {
     now: Date.now(),
     fen,
+    orientation,
+    analyseNow: session.analyseNow,
+    overrides: session.overrides,
     ctx: {
       url: merged.play.href || session.lastUrl,
       username: merged.play.username,
@@ -338,13 +386,16 @@ function planFrom(merged) {
       hasBoard: merged.hasBoard,
     },
   });
+  session.analyseNow = false;
   session.gameEndedAt = plan.gameEndedAt;
   session.observedAt = plan.observedAt;
   session.fen = plan.fen;
-  session.orientation = orientation;
+  session.orientation = plan.orientation || orientation;
+  session.animate = plan.animate !== false;
+  session.overrideIgnored = plan.overrideIgnored || null;
   session.release = plan.release;
   if (merged.play.href) session.lastUrl = merged.play.href;
-  session.detection = detectPageState({
+  const detected = detectPageState({
     url: merged.play.href || session.lastUrl,
     username: merged.play.username,
     players: merged.play.players,
@@ -354,6 +405,16 @@ function planFrom(merged) {
     puzzleUi: merged.play.puzzleUi,
     hasBoard: merged.hasBoard,
   });
+  session.detection = {
+    ...detected,
+    reason: plan.release?.reason || detected.reason,
+    label: plan.overrideIgnored
+      ? `${statusText(plan.overrideIgnored)} The page override is ignored.`
+      : statusText(plan.release?.reason || detected.decision?.reason),
+    decision: plan.decision || detected.decision,
+    overrideIgnored: plan.overrideIgnored || null,
+    detectedKind: detected.kind,
+  };
   return { plan, moves: merged.play.moves || [], detected: session.detection };
 }
 
@@ -479,12 +540,14 @@ function begin(message) {
   session.running = true;
   session.tabId = message.tabId;
   session.windowId = Number.isInteger(message.windowId) ? message.windowId : null;
-  session.follow = message.follow === 'window' ? 'window' : 'tab';
   session.boardIndex = Number.isInteger(message.boardIndex) ? message.boardIndex : 0;
-  session.delayMs = Math.max(0, Number(message.delayMs) || 0);
-  session.port = Number(message.port) || 8080;
-  session.inPage = message.inPage !== false;
-  session.relay = message.relay !== false;
+  session.inPage = true;
+  applyRuntime(message.overrides);
+  if (message.overrides == null && (message.follow === 'window' || message.follow === 'tab')) session.follow = message.follow;
+  if (Number.isFinite(Number(message.delayMs)) && message.overrides == null) session.delayMs = Math.max(0, Number(message.delayMs) || 0);
+  if (message.port && message.overrides == null) session.port = Number(message.port) || 8080;
+  if (message.inPage === false && message.overrides == null) session.inPage = false;
+  if (message.relay === false && message.overrides == null) session.relay = false;
   session.lastUrl = '';
   session.navs = 0;
   session.loading = false;
@@ -494,6 +557,9 @@ function begin(message) {
   session.gameEndedAt = null;
   session.observedAt = null;
   session.fen = null;
+  session.frozenFen = null;
+  session.analyseNow = false;
+  session.overrideIgnored = null;
   session.release = null;
   session.recapKey = '';
   session.recapModel = null;
@@ -571,6 +637,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.target !== 'engine-host') return;
   if (message.type === 'commentary-ping') respond({ ok: true });
   else if (message.type === 'commentary-start') { begin(message); respond({ ok: true }); }
+  else if (message.type === 'commentary-settings') {
+    applyRuntime(message.overrides);
+    session.searchingFen = null;
+    respond({ ok: true });
+    tick();
+  }
+  else if (message.type === 'commentary-analyse-now') {
+    session.analyseNow = true;
+    respond({ ok: true });
+    tick();
+  }
   else if (message.type === 'commentary-stop') { shutdown(); respond({ ok: true }); }
   else respond({ error: 'Unknown commentary request.' });
   return true;

@@ -49,6 +49,7 @@ if (window === window.top) {
       return;
     }
     const host = mount();
+    host._root.classList.toggle('sf-still', message.payload.animate === false);
     globalThis.StockfishCard?.renderCard(host._root, message.payload);
   });
 }

@@ -100,7 +100,7 @@ function block(reason) {
 // ends. It must never release — or be used as a reason to compute — while
 // you are still playing.
 export function releaseForContext(ctx, timing = {}) {
-  const decision = decideFairPlay(ctx);
+  const decision = timing.decision || decideFairPlay(ctx);
   const now = Number(timing.now ?? 0);
   const delayMs = Math.max(0, Number(timing.delayMs) || 0);
   if (!decision.compute || decision.mode === 'block') {
@@ -179,6 +179,14 @@ export function statusText(reason) {
       return 'Study board';
     case 'stopped':
       return 'Commentary is off.';
+    case 'paused':
+      return 'Analysis is paused.';
+    case 'analyse-on-demand':
+      return 'Press Analyse now to run Stockfish.';
+    case 'bad-position':
+      return 'The pasted position could not be read.';
+    case 'override-off':
+      return 'Commentary is off because the page override is set to off.';
     default:
       return 'Engine output is off.';
   }

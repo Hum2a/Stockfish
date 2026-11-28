@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 const listeners = {};
 const opened = [];
 const stored = {};
+const local = {};
 let reads = 0;
 globalThis.chrome = {
   runtime: {
@@ -27,13 +28,20 @@ globalThis.chrome = {
     }
     return [{ result: { boardCount: 2, host: 'www.chess.com', source: target.tabId, index: args[0] } }];
   } },
-  storage: { session: {
-    get: async (key) => key === null ? { ...stored } : { [key]: stored[key] },
-    set: async (values) => { Object.assign(stored, values); },
-    remove: async (keys) => { for (const key of Array.isArray(keys) ? keys : [keys]) delete stored[key]; },
-  } },
+  storage: {
+    session: {
+      get: async (key) => key === null ? { ...stored } : { [key]: stored[key] },
+      set: async (values) => { Object.assign(stored, values); },
+      remove: async (keys) => { for (const key of Array.isArray(keys) ? keys : [keys]) delete stored[key]; },
+    },
+    local: {
+      get: async (key) => (typeof key === 'string' ? { [key]: local[key] } : { ...local }),
+      set: async (values) => { Object.assign(local, values); },
+    },
+  },
 };
 const { handleTrackerMessage, handleCommentaryMessage, inspectBoard, tabIsGrantedChess } = await import('../dist/background.js');
+const { normalizeOverrides } = await import('../dist/overrides.js');
 const popup = { id: 'id', url: 'chrome-extension://id/popup.html' };
 
 test('selected FEN and PGN text open the board, including the requested chess sites', () => {
@@ -74,6 +82,21 @@ test('only the https hosts in the manifest skip the extra permission prompt', ()
   assert.equal(tabIsGrantedChess('https://live.chess.com/tv'), false);
   assert.equal(tabIsGrantedChess('http://www.chess.com/tv'), false);
   assert.equal(tabIsGrantedChess('https://www.chess.com.evil.test/tv'), false);
+});
+test('commentary overrides are stored and normalized', async () => {
+  const saved = await handleCommentaryMessage({
+    type: 'commentary-settings',
+    overrides: { page: 'broadcast', relay: 'off', delay: 'custom', delaySec: 15, follow: 'window', limit: 'depth', limitValue: 18 },
+  }, popup);
+  assert.equal(saved.overrides.page, 'broadcast');
+  assert.equal(saved.overrides.relay, 'off');
+  assert.equal(saved.overrides.follow, 'window');
+  assert.deepEqual(normalizeOverrides(local.commentaryOverrides), saved.overrides);
+  assert.equal(saved.overrides.page, 'broadcast');
+  const reset = await handleCommentaryMessage({ type: 'commentary-settings', overrides: {} }, popup);
+  assert.equal(reset.overrides.page, 'auto');
+  assert.equal(reset.overrides.relay, 'auto');
+  assert.equal(local.commentaryOverrides.follow, 'auto');
 });
 test('a failed start does not leave commentary marked running', async () => {
   await assert.rejects(handleCommentaryMessage({ type: 'commentary-start', tabId: 4 }, popup));

@@ -7,7 +7,7 @@
       "finalUrl": "https://www.chess.com/tv",
       "httpStatus": 200,
       "kind": "broadcast",
-      "reason": "thinking",
+      "reason": "broadcast",
       "compute": true,
       "showEngine": false,
       "san": null,
@@ -23,7 +23,7 @@
       "finalUrl": "https://www.chess.com/analysis",
       "httpStatus": 200,
       "kind": "analysis",
-      "reason": "thinking",
+      "reason": "analysis-board",
       "compute": true,
       "showEngine": false,
       "san": null,
@@ -38,8 +38,8 @@
       "kind": "analysis",
       "reason": "thinking",
       "showEngine": false,
-      "updatedAt": 1795881415301,
-      "previousUpdatedAt": 1795881414493,
+      "updatedAt": 1795882160103,
+      "previousUpdatedAt": 1795882158504,
       "pass": true,
       "note": "Same tab reloaded. The post-reload record must be newer than the one captured before navigation.",
       "previousKind": "analysis"
@@ -250,6 +250,7 @@
     }
   ],
   "screenshots": [
+    "extension/docs/popup-overrides.png",
     "extension/docs/popup-targets.png",
     "extension/docs/live-analysis.png",
     "extension/docs/live-finished.png",
