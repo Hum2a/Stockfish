@@ -58,8 +58,59 @@ export async function handleTrackerMessage(message, sender) {
   catch { throw new Error('Source tab closed or access expired. Click the extension on that tab to reconnect.'); }
 }
 
+async function ensureEngineHost() {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  if (contexts.length) return;
+  await chrome.offscreen.createDocument({
+    url: 'engine-host.html',
+    reasons: ['WORKERS'],
+    justification: 'Run Stockfish for commentary while a spectated or finished game is open.',
+  });
+}
+
+async function sendToEngine(message) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      const response = await chrome.runtime.sendMessage({ target: 'engine-host', ...message });
+      if (response?.ok) return response;
+      lastError = new Error(response?.error || 'Commentary engine did not answer.');
+    } catch (err) {
+      lastError = err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+  }
+  throw lastError || new Error('Commentary engine did not start.');
+}
+
+export async function handleCommentaryMessage(message, sender) {
+  if (message.type === 'commentary-stop') {
+    try { await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-stop' }); } catch { /* host already closed */ }
+    return { ok: true };
+  }
+  if (message.type !== 'commentary-start') throw new Error('Unknown commentary request.');
+  if (!popupSender(sender)) throw new Error('Start commentary from the extension toolbar button.');
+  if (!Number.isInteger(message.tabId)) throw new Error('Open the chess tab, then start commentary.');
+  await ensureEngineHost();
+  await sendToEngine({
+    type: 'commentary-start',
+    tabId: message.tabId,
+    boardIndex: message.boardIndex || 0,
+    delayMs: message.delayMs || 0,
+    port: message.port || 8080,
+    inPage: message.inPage !== false,
+    relay: message.relay !== false,
+  });
+  return { ok: true };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (!message || !['tracker-ping', 'tracker-inspect', 'tracker-start', 'tracker-read', 'tracker-stop'].includes(message.type)) return false;
+  if (!message || message.target === 'engine-host') return false;
+  if (message.type === 'commentary-start' || message.type === 'commentary-stop') {
+    handleCommentaryMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Commentary failed.' }));
+    return true;
+  }
+  if (!['tracker-ping', 'tracker-inspect', 'tracker-start', 'tracker-read', 'tracker-stop'].includes(message.type)) return false;
   handleTrackerMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Could not read this board.' }));
   return true;
 });

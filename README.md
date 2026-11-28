@@ -66,6 +66,12 @@ Click **Play best move** or an engine line to explore a recommendation. **Export
 
 After rebuilding, reload an already installed unpacked extension in `chrome://extensions` to pick up changes.
 
+## Commentary overlay
+
+The extension can show a commentary card — the best move in SAN, a small board with an arrow, the evaluation, and two alternative lines — and repeat it on a transparent page for OBS. Setup, the fair-play rules, and the OBS steps are in [extension/README.md](extension/README.md#commentary-overlay).
+
+Live engine output is allowed only while you are spectating, watching a broadcast, using the analysis board, or reviewing a finished game. While you are a player in an ongoing live or daily game, the extension shows nothing and does not run the engine. It does not try to hide from Chess.com.
+
 ## Follow a chessboard tab
 
 Open Chess.com (or a supported DOM chessboard), click the Stockfish extension, select a board and destination, and press **Start tracking**. The extension studio works offline; the website destination uses the extension's bridge. A standalone website cannot read other tabs without the extension. Only the tab selected through the toolbar receives temporary access; tracking stops reading when the studio closes or you press **Stop tracking**.

@@ -27,10 +27,15 @@ ensureVendor();
 fs.rmSync(dist, { recursive: true, force: true });
 fs.cpSync(path.join(here, 'src'), dist, { recursive: true });
 fs.cpSync(path.join(webApp, 'vendor'), path.join(dist, 'vendor'), { recursive: true });
-for (const file of ['app.js', 'engine.js', 'chess-utils.js', 'tracker.js', 'tracked-game.js', 'style.css']) {
+for (const file of [
+  'app.js', 'engine.js', 'chess-utils.js', 'tracker.js', 'tracked-game.js', 'style.css',
+  'commentary-format.js', 'commentary-card.js', 'overlay.css', 'overlay.html', 'overlay.js',
+]) {
   fs.copyFileSync(path.join(webApp, file), path.join(dist, file));
 }
 fs.copyFileSync(path.join(webApp, 'index.html'), path.join(dist, 'analysis.html'));
+const overlayCss = fs.readFileSync(path.join(webApp, 'overlay.css'), 'utf8');
+fs.writeFileSync(path.join(dist, 'overlay-style.js'), `globalThis.STOCKFISH_OVERLAY_CSS = ${JSON.stringify(overlayCss)};\n`);
 
 console.log(`\nExtension built in:\n  ${dist}\n`);
 console.log('Load this folder as an unpacked extension:');

@@ -40,6 +40,16 @@ That `extension/dist` folder is what the browser loads. Do not pick `extension` 
 
 Click the extension icon, then **Open studio without tracking**. The analysis board should open. To follow a live game, open a Chess.com board tab, click the extension again, and choose **Start tracking**.
 
+## Commentary and OBS
+
+Build and load the extension as above, then:
+
+1. Run `npm start` from the repository root and leave it open.
+2. Open a Chess.com page you are allowed to analyse (a broadcast, someone else’s game, the analysis board, or a finished game). Click the extension and press **Start commentary**.
+3. In OBS, add a Browser source pointed at `http://127.0.0.1:8080/overlay.html`, about 440×640, with a transparent background.
+
+The on-page card and the fair-play rules are described in [README.md](README.md#commentary-overlay). The extension will not show or calculate engine moves during your own live or daily games, and a stream delay does not change that.
+
 ## Using it on Chess.com
 
 Do not try to install the extension from Chess.com itself. After it is loaded unpacked:
