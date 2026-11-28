@@ -1,0 +1,261 @@
+{
+  "live": [
+    {
+      "name": "tv",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/tv",
+      "finalUrl": "https://www.chess.com/tv",
+      "httpStatus": 200,
+      "kind": "broadcast",
+      "reason": "thinking",
+      "compute": true,
+      "showEngine": false,
+      "san": null,
+      "statusText": "Looking at the position…",
+      "pass": true,
+      "error": null,
+      "note": "Commentary started from the popup tab list. The same tab is then navigated without pressing Start again."
+    },
+    {
+      "name": "analysis",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/analysis",
+      "finalUrl": "https://www.chess.com/analysis",
+      "httpStatus": 200,
+      "kind": "analysis",
+      "reason": "thinking",
+      "compute": true,
+      "showEngine": false,
+      "san": null,
+      "pass": true,
+      "note": "Navigated inside the tab that was already being watched."
+    },
+    {
+      "name": "analysis-reload",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/analysis",
+      "finalUrl": "https://www.chess.com/analysis",
+      "kind": "analysis",
+      "reason": "thinking",
+      "showEngine": false,
+      "pass": true,
+      "note": "Same tab reloaded. Commentary was already running.",
+      "previousKind": "analysis"
+    },
+    {
+      "name": "finished-game",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/games/view/249648",
+      "finalUrl": "https://www.chess.com/games/view/249648",
+      "boardElements": 1,
+      "kind": "unsure",
+      "reason": "unsure-players",
+      "compute": false,
+      "showEngine": false,
+      "san": null,
+      "pass": true,
+      "error": null,
+      "note": "Opened a public Chess.com game page (games/view). A board element was in the document, but the players and the result were not readable, so this stayed unsure and the engine stayed off. It is not a completed live review of a finished game."
+    }
+  ],
+  "fixtures": [
+    {
+      "fixture": "own-game-live",
+      "source": "fixture",
+      "play": {
+        "username": "Nora",
+        "players": [
+          "Magnus",
+          "Nora"
+        ],
+        "gameOver": false,
+        "moves": [
+          "e4",
+          "e5",
+          "Nf3"
+        ],
+        "loggedOut": false,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/live/9001"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "own-ongoing",
+        "reason": "own-game-ongoing",
+        "compute": false,
+        "label": "Engine output is off while you are playing."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "own-game-daily",
+      "source": "fixture",
+      "play": {
+        "username": "Nora",
+        "players": [
+          "Hikaru",
+          "Nora"
+        ],
+        "gameOver": false,
+        "moves": [],
+        "loggedOut": false,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/daily/441"
+      },
+      "board": {
+        "placement": "4k3/4p3/8/8/8/8/8/4K3",
+        "orientation": "b",
+        "error": null
+      },
+      "state": {
+        "kind": "own-ongoing",
+        "reason": "own-game-ongoing",
+        "compute": false,
+        "label": "Engine output is off while you are playing."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "guest-play",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [
+          "Magnus"
+        ],
+        "gameOver": false,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/play/online"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "unsure",
+        "reason": "unsure-players",
+        "compute": false,
+        "label": "Engine output is off — not clearly a game you are only watching."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "spectating-flipped",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [
+          "Magnus",
+          "Hikaru"
+        ],
+        "gameOver": false,
+        "moves": [
+          "d4",
+          "Nf6",
+          "c4"
+        ],
+        "loggedOut": true,
+        "spectating": true,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/live/777"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/4P3/4K3",
+        "orientation": "b",
+        "error": null
+      },
+      "state": {
+        "kind": "spectating",
+        "reason": "spectating",
+        "compute": true,
+        "label": "Spectating"
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "puzzle",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [],
+        "gameOver": null,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": true,
+        "hasBoard": true,
+        "href": "https://www.chess.com/puzzles/problem/12"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "puzzle",
+        "reason": "puzzle",
+        "compute": false,
+        "label": "Engine output is off on puzzles."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "non-game",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [],
+        "gameOver": null,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": false,
+        "href": "https://www.chess.com/news/view/sample"
+      },
+      "board": {
+        "placement": null,
+        "orientation": null,
+        "error": "No supported board found. Open a Chess.com board, Chessground board, or a board exposing data-fen."
+      },
+      "state": {
+        "kind": "non-game",
+        "reason": "non-game",
+        "compute": false,
+        "label": "This tab is not a chess game."
+      },
+      "pass": true,
+      "problems": []
+    }
+  ],
+  "screenshots": [
+    "/workspace/extension/docs/popup-targets.png",
+    "/workspace/extension/docs/live-analysis.png",
+    "/workspace/extension/docs/live-finished.png",
+    "/workspace/extension/docs/fixture-own-game.png"
+  ],
+  "fairPlay": {
+    "ownOngoingFixtures": 2,
+    "ownOngoingAllOff": true,
+    "guestOff": true
+  }
+}

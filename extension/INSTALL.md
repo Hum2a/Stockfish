@@ -44,9 +44,11 @@ Click the extension icon, then **Open studio without tracking**. The analysis bo
 
 Build and load the extension as above, then:
 
-1. Run `npm start` from the repository root and leave it open.
-2. Open a Chess.com page you are allowed to analyse (a broadcast, someone else’s game, the analysis board, or a finished game). Click the extension and press **Start commentary**.
-3. In OBS, add a Browser source pointed at `http://127.0.0.1:8080/overlay.html`, about 440×640, with a transparent background.
+1. Open a Chess.com page you are allowed to analyse (a broadcast, someone else’s game, the analysis board, or a finished game).
+2. Click the extension. Choose that tab, or check **Follow the focused tab in this window**, then press **Start commentary**. The extension keeps watching that tab through reloads and new games.
+3. The OBS relay is unchanged: run `npm start` from the repository root, leave **Send it to the OBS overlay** on, and point a Browser source at `http://127.0.0.1:8080/overlay.html`, about 440×640, with a transparent background.
+
+A store zip (do not upload it from this guide) is `npm run package`, which writes `extension/release/stockfish-analysis-board-<version>.zip`.
 
 The on-page card and the fair-play rules are described in [README.md](README.md#commentary-overlay). The extension will not show or calculate engine moves during your own live or daily games, and a stream delay does not change that.
 

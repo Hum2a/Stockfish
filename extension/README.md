@@ -18,7 +18,9 @@ The source reader also supports Chessground-style boards, `data-fen` boards, and
 
 ## Commentary overlay
 
-Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. Start it from the toolbar popup on the Chess.com tab you want to follow. The card updates by itself when the position changes.
+Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. In the toolbar popup, choose the Chess.com tab — or follow whichever tab is focused in a window. The extension then decides for itself whether that page is a broadcast, a game you are spectating, the analysis board, a finished game, a puzzle, a page that is not a game, or your own ongoing game. It keeps reading as moves are played, and it starts over when that tab reloads, changes route, or opens another game.
+
+![Choose the Chess.com tab to watch](docs/popup-targets.png)
 
 ![Commentary card in the extension popup](docs/popup.png)
 
@@ -38,6 +40,12 @@ Live best-move analysis runs only when you are spectating someone else’s game,
 A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off. There is no switch to force the engine on.
 
 After your own game ends, the recap lists the sharpest mistakes (“The best move was Nf3”) once the delay has passed. Opening the same game on the analysis board is also allowed, because that page is not an ongoing game.
+
+Chess.com is readable after the popup closes because the extension requests `https://www.chess.com/*`. The `tabs` permission is what lets the popup list windows and tab titles so you can pick a target. Other sites still need the optional permission used by board tracking.
+
+### Store package
+
+`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-<version>.zip`. The manifest is at the root of the zip. Load `extension/dist` unpacked while developing. The zip is the file to upload to the Chrome Web Store; this repository does not publish it.
 
 ### OBS browser source
 

@@ -33,6 +33,17 @@ test('Chess.com square classes are orientation independent; multiple boards can 
   assert.equal(readBoard(1).placement, '3k4/8/8/8/8/8/8/3K4');
   assert.equal(readBoard(1).boardCount, 2);
 });
+test('theme class names on a flipped board still produce the position', () => {
+  use([root('wc-chess-board', [
+    piece('piece wk square-51 theme-neo'),
+    piece('piece wp square-52 theme-neo'),
+    piece('piece bk square-58 theme-neo'),
+  ], { flipped: true })]);
+  const board = readBoard({ doc: document, boardIndex: 0 });
+  assert.equal(board.orientation, 'b');
+  assert.equal(board.placement, '4k3/8/8/8/8/8/4P3/4K3');
+  assert.equal(board.error, undefined);
+});
 test('transient duplicate squares and incomplete boards do not emit misleading positions', () => {
   use([root('wc-chess-board', [piece('piece wk square-51'), piece('piece bk square-58'), piece('piece br square-58')])]);
   assert.equal(readBoard().transient, true);

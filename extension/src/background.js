@@ -1,4 +1,5 @@
 import { looksLikeFen } from './chess-utils.js';
+import { collectPlayContext, readBoard } from './board-reader.js';
 import { inspectBoard } from './inspect.js';
 
 export { inspectBoard };
@@ -83,30 +84,126 @@ async function sendToEngine(message) {
   throw lastError || new Error('Commentary engine did not start.');
 }
 
+export async function listCommentaryTargets() {
+  const tabs = await chrome.tabs.query({});
+  let windows = [];
+  try {
+    if (chrome.windows?.getAll) windows = await chrome.windows.getAll({ populate: false });
+  } catch { windows = []; }
+  const listed = [];
+  for (const tab of tabs) {
+    if (tab.id == null || !tab.url || /^(chrome|chrome-extension|edge|about|devtools|brave):/i.test(tab.url)) continue;
+    let chess = false;
+    try { chess = /(^|\.)chess\.com$/i.test(new URL(tab.url).hostname.replace(/^www\./, '')); } catch { chess = false; }
+    listed.push({
+      id: tab.id,
+      windowId: tab.windowId,
+      active: !!tab.active,
+      title: tab.title || tab.url,
+      url: tab.url,
+      status: tab.status || 'complete',
+      chess,
+    });
+  }
+  const byId = new Map();
+  for (const tab of listed) if (!byId.has(tab.windowId)) byId.set(tab.windowId, { id: tab.windowId, focused: false });
+  for (const win of windows) {
+    const row = byId.get(win.id) || { id: win.id, focused: false };
+    row.focused = !!win.focused;
+    if (listed.some((tab) => tab.windowId === win.id)) byId.set(win.id, row);
+  }
+  return { windows: [...byId.values()], tabs: listed };
+}
+
 export async function handleCommentaryMessage(message, sender) {
+  if (message.type === 'commentary-tabs') {
+    if (!popupSender(sender)) throw new Error('Open the extension popup to choose a tab.');
+    return listCommentaryTargets();
+  }
   if (message.type === 'commentary-stop') {
     try { await chrome.runtime.sendMessage({ target: 'engine-host', type: 'commentary-stop' }); } catch { /* host already closed */ }
+    await chrome.storage.session.remove('commentaryTarget');
     return { ok: true };
   }
   if (message.type !== 'commentary-start') throw new Error('Unknown commentary request.');
   if (!popupSender(sender)) throw new Error('Start commentary from the extension toolbar button.');
-  if (!Number.isInteger(message.tabId)) throw new Error('Open the chess tab, then start commentary.');
-  await ensureEngineHost();
-  await sendToEngine({
+  if (!Number.isInteger(message.tabId)) throw new Error('Choose a tab, then start commentary.');
+  const target = {
+    running: true,
     type: 'commentary-start',
     tabId: message.tabId,
+    windowId: Number.isInteger(message.windowId) ? message.windowId : null,
+    follow: message.follow === 'window' ? 'window' : 'tab',
     boardIndex: message.boardIndex || 0,
     delayMs: message.delayMs || 0,
     port: message.port || 8080,
     inPage: message.inPage !== false,
     relay: message.relay !== false,
-  });
+  };
+  await chrome.storage.session.set({ commentaryTarget: target });
+  await ensureEngineHost();
+  await sendToEngine(target);
   return { ok: true };
 }
 
+async function resumeCommentary() {
+  try {
+    const stored = await chrome.storage.session.get('commentaryTarget');
+    const target = stored?.commentaryTarget;
+    if (!target?.running || !Number.isInteger(target.tabId)) return;
+    await ensureEngineHost();
+    await sendToEngine({ ...target, type: 'commentary-start' });
+  } catch { /* nothing to resume, or the offscreen document is not available yet */ }
+}
+
+async function readChosenTab(tabId, boardIndex) {
+  const target = { tabId, allFrames: true };
+  const [boards, plays] = await Promise.all([
+    chrome.scripting.executeScript({ target, func: readBoard, args: [boardIndex || 0] }),
+    chrome.scripting.executeScript({ target, func: collectPlayContext }),
+  ]);
+  return { boards, plays };
+}
+
+function storeCommentary(state) {
+  const writes = {};
+  if (state?.commentaryState) writes.commentaryState = state.commentaryState;
+  if (state?.commentaryTarget) writes.commentaryTarget = state.commentaryTarget;
+  const view = state?.commentaryState;
+  if (view?.inPage && view.tabId) {
+    chrome.tabs.sendMessage(view.tabId, { type: 'commentary-render', payload: view.running ? view.payload : null }).catch(() => {});
+  }
+  const clearing = state?.commentaryTarget === null ? chrome.storage.session.remove('commentaryTarget') : Promise.resolve();
+  return clearing.then(() => (Object.keys(writes).length ? chrome.storage.session.set(writes) : null));
+}
+
+chrome.runtime.onConnect?.addListener((port) => {
+  if (port.name !== 'engine-host') return;
+  port.onMessage.addListener((message) => {
+    if (message?.type === 'read' && Number.isInteger(message.tabId)) {
+      readChosenTab(message.tabId, message.boardIndex).then(
+        (read) => port.postMessage({ id: message.id, ok: true, ...read }),
+        (err) => port.postMessage({ id: message.id, error: err.message || 'Could not read the tab.' }),
+      );
+      return;
+    }
+    if (message?.type === 'state') storeCommentary(message.state).catch(() => {});
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === 'commentary-state' && message.state && sender.id === chrome.runtime.id) {
+    const writes = {};
+    if (message.state.commentaryState) writes.commentaryState = message.state.commentaryState;
+    if (message.state.commentaryTarget) writes.commentaryTarget = message.state.commentaryTarget;
+    const done = message.state.commentaryTarget === null
+      ? chrome.storage.session.remove('commentaryTarget')
+      : Promise.resolve();
+    Promise.resolve(done).then(() => (Object.keys(writes).length ? chrome.storage.session.set(writes) : null)).then(() => respond({ ok: true }), (err) => respond({ error: err.message }));
+    return true;
+  }
   if (!message || message.target === 'engine-host') return false;
-  if (message.type === 'commentary-start' || message.type === 'commentary-stop') {
+  if (message.type === 'commentary-start' || message.type === 'commentary-stop' || message.type === 'commentary-tabs') {
     handleCommentaryMessage(message, sender).then(respond, (err) => respond({ error: err.message || 'Commentary failed.' }));
     return true;
   }
@@ -119,3 +216,21 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const keys = Object.entries(sessions).filter(([key, saved]) => key.startsWith('tracker:') && (saved.viewerTabId === tabId || saved.sourceTabId === tabId)).map(([key]) => key);
   if (keys.length) await chrome.storage.session.remove(keys);
 });
+
+function forwardTab(type, detail) {
+  chrome.runtime.sendMessage({ target: 'engine-host', type, ...detail }).catch(() => {});
+}
+
+chrome.tabs.onUpdated?.addListener((tabId, info, tab) => {
+  forwardTab('commentary-tab-updated', {
+    tabId,
+    info,
+    tabInfo: { windowId: tab.windowId, active: !!tab.active, url: tab.url || '', status: tab.status || '' },
+  });
+});
+
+chrome.tabs.onActivated?.addListener((info) => {
+  forwardTab('commentary-tab-activated', { tabId: info.tabId, windowId: info.windowId });
+});
+
+resumeCommentary();

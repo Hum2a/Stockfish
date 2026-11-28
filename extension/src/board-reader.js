@@ -1,16 +1,26 @@
 // Self-contained: Chrome serializes this function into the selected tab's
 // isolated world. Read DOM only; never click, access page JS, or make moves.
 export function readBoard(boardIndex = 0) {
+  const scoped = boardIndex && typeof boardIndex === 'object';
+  const index = scoped ? (Number(boardIndex.boardIndex) || 0) : boardIndex;
+  const doc = scoped && boardIndex.doc ? boardIndex.doc : (typeof document === 'undefined' ? null : document);
+  const view = doc && doc.defaultView ? doc.defaultView : globalThis;
+  const styleOf = (el) => {
+    try { return typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : { display: 'block', visibility: 'visible' }; }
+    catch { return { display: 'block', visibility: 'visible' }; }
+  };
+  const hostName = (view.location && view.location.hostname) || '';
   const visible = (el) => {
     const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     return rect.width > 80 && rect.height > 80 && style.display !== 'none' && style.visibility !== 'hidden';
   };
-  const candidates = [...document.querySelectorAll('wc-chess-board, chess-board, cg-board, [data-fen], [class*="board-b72b1"], [data-chess-board]')]
+  if (!doc) return { error: 'No document.', boardCount: 0 };
+  const candidates = [...doc.querySelectorAll('wc-chess-board, chess-board, cg-board, [data-fen], [class*="board-b72b1"], [data-chess-board], .board-board, [class*="chessboard"]')]
     .filter(visible).filter((el, i, all) => !all.some((other, j) => i !== j && el.contains(other))).slice(0, 16);
-  const root = candidates[boardIndex];
+  const root = candidates[index];
   if (!root) {
-    const chessCom = /(^|\.)chess\.com$/i.test(location.hostname);
+    const chessCom = /(^|\.)chess\.com$/i.test(hostName);
     return {
       error: candidates.length
         ? 'That board is no longer visible. Select it again.'
@@ -21,7 +31,7 @@ export function readBoard(boardIndex = 0) {
     };
   }
   const orientation = root.closest('.flipped, .orientation-black, [data-orientation="black"]') ? 'b' : 'w';
-  const base = { orientation, boardCount: candidates.length, boardIndex, host: location.hostname };
+  const base = { orientation, boardCount: candidates.length, boardIndex: index, host: hostName };
   const fen = root.closest('[data-fen]')?.getAttribute('data-fen');
   if (fen && /^([1-8pnbrqkPNBRQK]+\/){7}[1-8pnbrqkPNBRQK]+(?:\s|$)/.test(fen.trim())) {
     return { ...base, adapter: 'FEN board', placement: fen.trim().split(/\s/)[0], fen: fen.trim().split(/\s+/).length === 6 ? fen.trim() : null };
@@ -30,8 +40,8 @@ export function readBoard(boardIndex = 0) {
   let adapter;
   if (root.matches('wc-chess-board, chess-board')) {
     adapter = 'Chess.com';
-    for (const el of root.querySelectorAll('.piece')) {
-      if (getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none') continue;
+    for (const el of (root.shadowRoot || root).querySelectorAll('.piece')) {
+      if (styleOf(el).visibility === 'hidden' || styleOf(el).display === 'none') continue;
       if (el.classList.contains('ghost') || el.classList.contains('dragging')) return { ...base, transient: true };
       const classes = el.getAttribute('class') || '';
       const piece = classes.match(/(?:^|\s)([wb])([pnbrqk])(?:\s|$)/);
@@ -46,7 +56,7 @@ export function readBoard(boardIndex = 0) {
     const rect = root.getBoundingClientRect();
     const names = { pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k' };
     for (const el of root.querySelectorAll('piece')) {
-      if (getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none') continue;
+      if (styleOf(el).visibility === 'hidden' || styleOf(el).display === 'none') continue;
       if (el.classList.contains('ghost') || el.classList.contains('dragging') || el.classList.contains('anim')) return { ...base, transient: true };
       const type = Object.keys(names).find((name) => el.classList.contains(name));
       if (!type || (!el.classList.contains('white') && !el.classList.contains('black'))) continue;
@@ -99,9 +109,11 @@ export function collectPlayContext(doc) {
     if (!el || el.hidden) return false;
     let display = 'block';
     let visibility = 'visible';
-    if (typeof getComputedStyle === 'function') {
+    const view = el.ownerDocument?.defaultView;
+    const styleFn = view?.getComputedStyle || (typeof getComputedStyle === 'function' ? getComputedStyle : null);
+    if (styleFn) {
       try {
-        const style = getComputedStyle(el);
+        const style = styleFn(el);
         display = style?.display || 'block';
         visibility = style?.visibility || 'visible';
       } catch { /* plain test nodes have no computed style */ }
@@ -118,6 +130,7 @@ export function collectPlayContext(doc) {
       for (const child of node.children || []) walk(child, node);
     };
     const start = root.body || root;
+    if (root.head) walk(root.head, root);
     for (const child of start.children || []) walk(child, start);
     return { nodes, parent };
   };
@@ -175,9 +188,10 @@ export function collectPlayContext(doc) {
   };
   for (const el of nodes) {
     const around = ancestors(parent, el);
-    const inPlayer = around.some((n) => hasClass(n, 'player-component') || classHas(n, 'player-component') || hasClass(n, 'player-tagline'));
+    const inPlayer = around.some((n) => classHas(n, 'player-component') || classHas(n, 'player-tagline') || classHas(n, 'player-row') || classHas(n, 'board-player'));
     if (!inPlayer) continue;
-    if (hasClass(el, 'user-tagline-username') || hasClass(el, 'username')) addPlayer(el.textContent);
+    const testId = nodeAttr(el, 'data-test-element');
+    if (hasClass(el, 'user-tagline-username') || hasClass(el, 'username') || testId === 'user-tagline-username') addPlayer(el.textContent);
     const slug = memberSlug(el);
     if (slug) addPlayer(slug);
   }
@@ -205,7 +219,7 @@ export function collectPlayContext(doc) {
     }
   }
   if (gameOver !== true) {
-    const clock = nodes.some((el) => nodeVisible(el) && (hasClass(el, 'clock-component') || hasClass(el, 'clock-time')));
+    const clock = nodes.some((el) => nodeVisible(el) && (hasClass(el, 'clock-component') || hasClass(el, 'clock-time') || classHas(el, 'clock-component') || classHas(el, 'clock-time')));
     gameOver = clock ? false : null;
   }
 
@@ -225,7 +239,35 @@ export function collectPlayContext(doc) {
   if (clockRunning('clock-bottom')) runningClock = 'bottom';
   else if (clockRunning('clock-top')) runningClock = 'top';
 
-  const href = typeof location === 'undefined' ? '' : location.href;
-  const top = typeof window === 'undefined' ? true : window === window.top;
-  return { username, players, gameOver, moves, runningClock, href, top };
+  const source = doc || (typeof document === 'undefined' ? null : document);
+  const view = (source && source.defaultView) || (typeof window === 'undefined' ? null : window);
+  let href = '';
+  try { href = view?.location?.href || ''; } catch { href = ''; }
+  if (!/chess\.com/i.test(href)) {
+    for (const el of nodes) {
+      if (String(el.tagName || '').toUpperCase() !== 'LINK') continue;
+      const rel = String(nodeAttr(el, 'rel') || '').toLowerCase().split(/\s+/);
+      if (!rel.includes('canonical')) continue;
+      const canon = nodeAttr(el, 'href');
+      if (canon) { href = canon; break; }
+    }
+  }
+  let hasBoard = false;
+  let spectating = false;
+  let puzzleUi = false;
+  let loginControl = false;
+  for (const el of nodes) {
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'WC-CHESS-BOARD' || tag === 'CHESS-BOARD' || tag === 'CG-BOARD' || classHas(el, 'board-board') || classHas(el, 'chessboard') || nodeAttr(el, 'data-fen') || nodeAttr(el, 'data-chess-board')) hasBoard = true;
+    if (classHas(el, 'puzzle-board') || classHas(el, 'puzzle-controller') || hasClass(el, 'puzzles-container')) puzzleUi = true;
+    if ((tag === 'H1' || tag === 'H2') && /^puzzle\b/i.test(String(el.textContent || '').trim()) && String(el.textContent || '').trim().length < 48) puzzleUi = true;
+    if (!nodeVisible(el)) continue;
+    const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text.length <= 32 && /^(spectating|watching)$/i.test(text)) spectating = true;
+    const role = String(nodeAttr(el, 'role') || '').toLowerCase();
+    if ((tag === 'A' || tag === 'BUTTON' || role === 'button') && text.length <= 28 && /^(log\s*in|sign\s*up)$/i.test(text)) loginControl = true;
+  }
+  const loggedOut = !username && loginControl;
+  const top = !view || view === view.top;
+  return { username, players, gameOver, moves, runningClock, href, top, loggedOut, spectating, puzzleUi, hasBoard };
 }

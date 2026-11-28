@@ -68,7 +68,7 @@ After rebuilding, reload an already installed unpacked extension in `chrome://ex
 
 ## Commentary overlay
 
-The extension can show a commentary card — the best move in SAN, a small board with an arrow, the evaluation, and two alternative lines — and repeat it on a transparent page for OBS. Setup, the fair-play rules, and the OBS steps are in [extension/README.md](extension/README.md#commentary-overlay).
+The extension can show a commentary card — the best move in SAN, a small board with an arrow, the evaluation, and two alternative lines — on a Chess.com tab or window you choose. It classifies that page on its own. Setup and the fair-play rules are in [extension/README.md](extension/README.md#commentary-overlay). `npm run package` writes a versioned zip for the Chrome Web Store.
 
 Live engine output is allowed only while you are spectating, watching a broadcast, using the analysis board, or reviewing a finished game. While you are a player in an ongoing live or daily game, the extension shows nothing and does not run the engine. It does not try to hide from Chess.com.
 

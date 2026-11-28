@@ -12,19 +12,24 @@ export function normalizeName(name) {
   return text;
 }
 
+const LOCALE = /^(es|fr|de|pl|ru|sv|el|pt|it|zh|ja|ko|nl|hy|bg|hr|cs|da|fi|hu|lt|no|ro|sk|sl|tr|uk|id|hi|bn|ta|te|vi|th|ar|fa|he)$/;
+
 export function classifyChessPage(url) {
   let parsed;
   try { parsed = new URL(url); } catch { return 'unknown'; }
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
   if (host !== 'chess.com' && !host.endsWith('.chess.com')) return 'external';
-  const path = parsed.pathname.toLowerCase();
+  const parts = parsed.pathname.toLowerCase().split('/').filter(Boolean);
+  if (parts.length > 1 && LOCALE.test(parts[0])) parts.shift();
+  const path = `/${parts.join('/')}`;
   if (path === '/analysis' || path.startsWith('/analysis/')) return 'analysis';
   if (path === '/tv' || path.startsWith('/tv/') || path.startsWith('/events') || path.includes('/play/tv')) return 'broadcast';
   if (path.startsWith('/puzzles') || path.startsWith('/puzzle')) return 'puzzle';
   if (path.includes('/daily')) return 'daily';
   if (path.includes('/computer')) return 'computer';
   if (
-    path.includes('/game/live')
+    path.startsWith('/games/view')
+    || path.includes('/game/live')
     || path.startsWith('/play/online')
     || path.startsWith('/live')
     || path.startsWith('/game/')
@@ -50,16 +55,34 @@ export function decideFairPlay(ctx = {}) {
 
   if (page === 'external') return allow('external-board');
   if (page === 'analysis') return allow('analysis-board');
-  if (page === 'puzzle' || page === 'other' || page === 'unknown') {
-    return block(page === 'puzzle' ? 'puzzle' : 'unsure-page');
+  if (page === 'puzzle' || ctx.puzzleUi === true) return block('puzzle');
+  if (page === 'other' || page === 'unknown') {
+    return block(ctx.hasBoard === false ? 'non-game' : 'unsure-page');
   }
   if (playing === true) {
     return gameOver === true ? recap('own-game-finished') : block(gameOver === false ? 'own-game-ongoing' : 'own-game-unsure');
   }
-  if (playing === null || page === 'computer') return block('unsure-players');
-  if (page === 'broadcast') return allow('broadcast');
-  if (gameOver === true) return allow('finished-game');
-  return allow(page === 'daily' ? 'spectating-daily' : 'spectating');
+  if (page === 'computer') return block('unsure-players');
+  if (playing === false) {
+    if (page === 'broadcast') return allow('broadcast');
+    if (gameOver === true) return allow('finished-game');
+    return allow(page === 'daily' ? 'spectating-daily' : 'spectating');
+  }
+  // No confirmed identity. A logged-out viewer is not a seated account, and a
+  // visible "Spectating" label is positive evidence. Anything else stays off,
+  // including a live game that might be a guest sitting at the board.
+  const loggedOut = ctx.loggedOut === true;
+  const spectating = ctx.spectating === true;
+  if (loggedOut && gameOver === true && (page === 'live' || page === 'daily' || page === 'broadcast')) {
+    return allow('finished-game');
+  }
+  if (page === 'broadcast' && (loggedOut || spectating)) return allow('broadcast');
+  if (spectating && (page === 'live' || page === 'daily')) {
+    return gameOver === true
+      ? allow('finished-game')
+      : allow(page === 'daily' ? 'spectating-daily' : 'spectating');
+  }
+  return block('unsure-players');
 }
 
 function allow(reason) {
@@ -130,6 +153,8 @@ export function statusText(reason) {
       return 'Engine output is off — not clearly a game you are only watching.';
     case 'puzzle':
       return 'Engine output is off on puzzles.';
+    case 'non-game':
+      return 'This tab is not a chess game.';
     case 'stream-delay':
       return 'Holding commentary for the stream delay.';
     case 'stream-delay-after-end':

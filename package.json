@@ -18,7 +18,12 @@
     "build:extension": "npm run build -w extension",
     "build:web": "npm run build -w web-app",
     "test": "npm run build && npm test --workspaces",
+    "test:e2e": "npm run build:extension && node extension/e2e/commentary.mjs",
+    "package": "npm run build:extension && node scripts/package-extension.mjs",
     "deploy": "npm run deploy --prefix deploy",
     "deploy:check": "npm run check --prefix deploy"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
   }
 }

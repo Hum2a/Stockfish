@@ -1,14 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Follow a board · Stockfish</title><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="overlay.css"></head>
 <body><header><span class="mark">♞</span><div><strong>stockfish</strong><small>COMMENTARY &amp; RECORDING</small></div></header>
-<h1>Follow the game.</h1><p>Open a Chess.com analysis, broadcast, or replay, then click this icon on that tab.</p>
+<h1>Follow the game.</h1><p>Pick the Chess.com tab or window to watch. The extension reads that page on its own and follows reloads, new games, and route changes.</p>
 <div id="source" role="status">Looking for a chessboard…</div>
 <label>Board<select id="board"><option value="0">Main board</option></select></label>
 <label>Open in<select id="destination"><option value="extension">Extension studio · works offline</option><option value="website">stockfish.humza.website</option></select></label>
 <button id="start" class="primary" disabled>Start tracking ↗</button><button id="open">Open studio without tracking</button>
 <section class="commentary">
   <h2>Commentary overlay</h2>
-  <p class="hint">Live engine output stays off while you are playing. Spectating, broadcasts, the analysis board, and a finished game are the only times it speaks.</p>
+  <p class="hint">Choose a tab, or follow whichever tab is focused in a window. Live engine output stays off while you are playing. Spectating, broadcasts, the analysis board, and a finished game are the only times it speaks.</p>
+  <label>Window<select id="window"></select></label>
+  <label>Tab<select id="target"></select></label>
+  <label class="check"><input id="follow-window" type="checkbox"> Follow the focused tab in this window</label>
   <div id="fair" role="status">Commentary is off until you start it.</div>
   <div id="card"></div>
   <label>Stream delay (seconds)<input id="delay" type="number" min="0" max="600" value="0"></label>
@@ -18,6 +21,6 @@
   <button id="arm" class="primary" disabled>Start commentary</button>
   <button id="disarm" disabled>Stop commentary</button>
 </section>
-<p class="foot">Only this selected tab is read. Nothing is clicked or played on the board. Your own live and daily games are not analysed, not even on a delay, until the game is over.</p>
+<p class="foot">Only the tab you pick is read. Nothing is clicked or played on the board. Your own live and daily games are not analysed, not even on a delay, until the game is over. If the page is unclear, commentary stays off.</p>
 <script src="commentary-card.js"></script>
 <script type="module" src="popup.js"></script></body></html>

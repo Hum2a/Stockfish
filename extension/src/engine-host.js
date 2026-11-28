@@ -2,26 +2,35 @@
 // kill a search. The fair-play plan is applied before any search is started,
 // and again before a result is shown or sent to the stream relay.
 import { Engine } from './engine.js';
-import { uciToSan } from './chess-utils.js';
+import { uciToSan, whiteScore } from './chess-utils.js';
 import { collectPlayContext, readBoard } from './board-reader.js';
 import { planTick, toPublicUpdate } from './fair-play.js';
+import { detectPageState, sameWatchedPage } from './page-state.js';
 import {
   buildLiveModel, buildRecapModel, fenForSnapshot, findKeyMistakes,
-  positionsFromSans, sideToMoveFromClock, whiteScore,
+  positionsFromSans, sideToMoveFromClock,
 } from './commentary-format.js';
 
 const LIVE_DEPTH = 12;
 const RECAP_DEPTH = 8;
 const POLL_MS = 800;
 
+const SETTLE_MS = 1200;
+
 const session = {
   running: false,
   tabId: null,
+  windowId: null,
+  follow: 'tab',
   boardIndex: 0,
   delayMs: 0,
   port: 8080,
   inPage: true,
   relay: true,
+  lastUrl: '',
+  loading: false,
+  settlingUntil: 0,
+  detection: null,
   gameEndedAt: null,
   observedAt: null,
   fen: null,
@@ -106,12 +115,57 @@ function searchOnce(fen) {
   });
 }
 
+let port;
+let askSeq = 0;
+
+function enginePort() {
+  if (port) return port;
+  port = chrome.runtime.connect({ name: 'engine-host' });
+  port.onDisconnect.addListener(() => { port = null; });
+  return port;
+}
+
+function ask(type, extra) {
+  const id = ++askSeq;
+  return new Promise((resolve, reject) => {
+    const current = enginePort();
+    const timer = setTimeout(() => {
+      current.onMessage.removeListener(onMessage);
+      reject(new Error('The extension worker did not answer.'));
+    }, 8000);
+    function onMessage(msg) {
+      if (msg?.id !== id) return;
+      clearTimeout(timer);
+      current.onMessage.removeListener(onMessage);
+      if (msg.error) reject(new Error(msg.error));
+      else resolve(msg);
+    }
+    current.onMessage.addListener(onMessage);
+    current.postMessage({ id, type, ...extra });
+  });
+}
+
+function persist(state) {
+  try { enginePort().postMessage({ type: 'state', state }); } catch { /* worker restart opens a new port on the next tick */ }
+}
+
 function emit(release, model) {
   const payload = toPublicUpdate(release, model);
-  chrome.storage.session.set({
-    commentaryState: { running: session.running, payload, updatedAt: Date.now(), tabId: session.tabId },
-  }).catch(() => {});
-  if (session.inPage && session.tabId) {
+  if (session.detection?.kind) payload.kind = session.detection.kind;
+  persist({
+    commentaryState: {
+      running: session.running,
+      payload,
+      updatedAt: Date.now(),
+      tabId: session.tabId,
+      windowId: session.windowId,
+      follow: session.follow,
+      url: session.lastUrl,
+      detection: session.detection,
+      inPage: session.inPage,
+    },
+  });
+  if (session.inPage && session.tabId && chrome.tabs?.sendMessage) {
     chrome.tabs.sendMessage(session.tabId, { type: 'commentary-render', payload }).catch(() => {});
   }
   if (session.relay) relay(payload);
@@ -163,17 +217,84 @@ function merge(boardResults, playResults) {
       moves: play.moves?.length ? play.moves : (topPlay.moves || []),
       runningClock: play.runningClock || topPlay.runningClock || null,
       href: play.href || topPlay.href || '',
+      loggedOut: play.loggedOut === true || topPlay.loggedOut === true,
+      spectating: play.spectating === true || topPlay.spectating === true,
+      puzzleUi: play.puzzleUi === true || topPlay.puzzleUi === true,
+      hasBoard: play.hasBoard === true || topPlay.hasBoard === true,
     },
+    hasBoard: Boolean(
+      (boardEntry?.board && (boardEntry.board.placement || boardEntry.board.fen || boardEntry.board.boardCount || boardEntry.board.transient))
+      || play.hasBoard
+      || topPlay.hasBoard,
+    ),
   };
 }
 
+function remember() {
+  if (!session.running) return;
+  persist({
+    commentaryTarget: {
+      running: true,
+      tabId: session.tabId,
+      windowId: session.windowId,
+      follow: session.follow,
+      boardIndex: session.boardIndex,
+      delayMs: session.delayMs,
+      port: session.port,
+      inPage: session.inPage,
+      relay: session.relay,
+    },
+  });
+}
+
+function hold(reason = 'checking') {
+  session.detection = { kind: 'unsure', label: 'Looking at the position…', reason, page: 'unknown' };
+  halt();
+  emit({ compute: false, release: false, reason }, null);
+}
+
+function retarget(tabId, href, markLoading) {
+  session.navs = (session.navs || 0) + 1;
+  session.tabId = tabId;
+  session.lastUrl = href || '';
+  if (markLoading)   session.loading = true;
+  session.loadEpisode = Date.now();
+  session.settlingUntil = Date.now() + SETTLE_MS;
+  session.fen = null;
+  session.gameEndedAt = null;
+  session.observedAt = null;
+  session.recapKey = '';
+  session.recapModel = null;
+  session.release = null;
+  hold('checking');
+  remember();
+}
+
+function noteLocation(tabId, href) {
+  if (!session.running || tabId !== session.tabId || !href) return;
+  if (!session.lastUrl || sameWatchedPage(session.lastUrl, href)) {
+    session.lastUrl = href;
+    return;
+  }
+  retarget(tabId, href, false);
+}
+
+async function syncLoading() {
+  if (session.loading && Date.now() - (session.loadEpisode || 0) > 1200) session.loading = false;
+}
+
+async function syncFollow() {
+  if (!session.running || session.follow !== 'window' || !Number.isInteger(session.windowId)) return;
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({ windowId: session.windowId, active: true }); } catch { return; }
+  const active = tabs[0];
+  if (!active?.id || active.id === session.tabId) return;
+  retarget(active.id, active.url || '', active.status === 'loading');
+}
+
 async function readPage() {
-  const target = { tabId: session.tabId, allFrames: true };
-  const [boards, plays] = await Promise.all([
-    chrome.scripting.executeScript({ target, func: readBoard, args: [session.boardIndex] }),
-    chrome.scripting.executeScript({ target, func: collectPlayContext }),
-  ]);
-  return merge(boards, plays);
+  const response = await ask('read', { tabId: session.tabId, boardIndex: session.boardIndex });
+  return merge(response.boards, response.plays);
 }
 
 function planFrom(merged) {
@@ -190,10 +311,14 @@ function planFrom(merged) {
     now: Date.now(),
     fen,
     ctx: {
-      url: merged.play.href,
+      url: merged.play.href || session.lastUrl,
       username: merged.play.username,
       players: merged.play.players,
       gameOver: merged.play.gameOver,
+      loggedOut: merged.play.loggedOut,
+      spectating: merged.play.spectating,
+      puzzleUi: merged.play.puzzleUi,
+      hasBoard: merged.hasBoard,
     },
   });
   session.gameEndedAt = plan.gameEndedAt;
@@ -201,7 +326,18 @@ function planFrom(merged) {
   session.fen = plan.fen;
   session.orientation = orientation;
   session.release = plan.release;
-  return { plan, moves: merged.play.moves || [] };
+  if (merged.play.href) session.lastUrl = merged.play.href;
+  session.detection = detectPageState({
+    url: merged.play.href || session.lastUrl,
+    username: merged.play.username,
+    players: merged.play.players,
+    gameOver: merged.play.gameOver,
+    loggedOut: merged.play.loggedOut,
+    spectating: merged.play.spectating,
+    puzzleUi: merged.play.puzzleUi,
+    hasBoard: merged.hasBoard,
+  });
+  return { plan, moves: merged.play.moves || [], detected: session.detection };
 }
 
 async function stillRecap() {
@@ -268,9 +404,17 @@ async function tick() {
   if (!session.running || ticking) return;
   ticking = true;
   try {
+    await syncFollow();
+    await syncLoading();
+    if (!session.running) return;
+    if (session.loading || Date.now() < (session.settlingUntil || 0)) {
+      hold('checking');
+      return;
+    }
     let read;
     try { read = planFrom(await readPage()); }
     catch {
+      session.detection = { kind: 'unsure', label: 'Engine output is off — not clearly a game you are only watching.', reason: 'unsure-page' };
       halt();
       emit({ compute: false, release: false, reason: 'unsure-page' }, null);
       return;
@@ -312,19 +456,26 @@ async function tick() {
 function begin(message) {
   session.running = true;
   session.tabId = message.tabId;
+  session.windowId = Number.isInteger(message.windowId) ? message.windowId : null;
+  session.follow = message.follow === 'window' ? 'window' : 'tab';
   session.boardIndex = Number.isInteger(message.boardIndex) ? message.boardIndex : 0;
   session.delayMs = Math.max(0, Number(message.delayMs) || 0);
   session.port = Number(message.port) || 8080;
   session.inPage = message.inPage !== false;
   session.relay = message.relay !== false;
+  session.lastUrl = '';
+  session.loading = false;
+  session.loadEpisode = 0;
+  session.startedAt = Date.now();
+  session.settlingUntil = 0;
   session.gameEndedAt = null;
   session.observedAt = null;
   session.fen = null;
   session.release = null;
   session.recapKey = '';
   session.recapModel = null;
-  halt();
-  emit({ compute: false, release: false, reason: 'checking' }, null);
+  hold('checking');
+  remember();
   if (timer) clearInterval(timer);
   timer = setInterval(() => { tick(); }, POLL_MS);
   tick();
@@ -336,15 +487,53 @@ function shutdown() {
   timer = null;
   halt();
   const payload = toPublicUpdate({ compute: false, release: false, reason: 'stopped' }, null);
-  if (session.tabId) chrome.tabs.sendMessage(session.tabId, { type: 'commentary-render', payload: null }).catch(() => {});
+  if (session.tabId && chrome.tabs?.sendMessage) chrome.tabs.sendMessage(session.tabId, { type: 'commentary-render', payload: null }).catch(() => {});
   if (session.relay) relay(payload);
-  chrome.storage.session.set({ commentaryState: { running: false, payload, updatedAt: Date.now() } }).catch(() => {});
+  session.detection = { kind: 'unsure', label: 'Commentary is off.', reason: 'stopped' };
+  persist({
+    commentaryState: { running: false, payload, updatedAt: Date.now(), tabId: session.tabId, detection: session.detection },
+    commentaryTarget: null,
+  });
   try { session.socket?.close(); } catch { /* already closed */ }
   session.socket = null;
   chrome.offscreen.closeDocument().catch(() => {});
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+function onTabUpdated(tabId, info, tab) {
+  if (!session.running || !tab) return;
+  if (session.follow === 'window' && tab.windowId === session.windowId && tab.active && tabId !== session.tabId) {
+    retarget(tabId, info.url || tab.url || '', info.status === 'loading');
+    return;
+  }
+  if (tabId !== session.tabId) return;
+  if (info.url) noteLocation(session.tabId, info.url);
+  if (info.status === 'loading' && !session.loadEpisode) {
+    session.loading = true;
+    session.loadEpisode = Date.now();
+    session.fen = null;
+    session.gameEndedAt = null;
+    session.recapKey = '';
+    session.recapModel = null;
+    hold('checking');
+  }
+  if (info.status === 'complete') session.loading = false;
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === 'commentary-location') {
+    noteLocation(sender.tab?.id, message.href);
+    return;
+  }
+  if (message?.type === 'commentary-tab-updated') {
+    onTabUpdated(message.tabId, message.info || {}, message.tabInfo || {});
+    return;
+  }
+  if (message?.type === 'commentary-tab-activated') {
+    if (session.running && session.follow === 'window' && message.windowId === session.windowId && message.tabId !== session.tabId) {
+      retarget(message.tabId, '', true);
+    }
+    return;
+  }
   if (message?.target !== 'engine-host') return;
   if (message.type === 'commentary-ping') respond({ ok: true });
   else if (message.type === 'commentary-start') { begin(message); respond({ ok: true }); }
@@ -353,6 +542,6 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   return true;
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
+chrome.tabs?.onRemoved?.addListener((tabId) => {
   if (session.running && tabId === session.tabId) shutdown();
 });
