@@ -1,0 +1,38 @@
+// Top-frame overlay only. It renders messages from the engine host and never
+// starts Stockfish itself. A null payload removes the card so a stale move
+// cannot stay on screen.
+const HOST_ID = 'stockfish-commentary-host';
+
+function hostElement() {
+  return document.getElementById(HOST_ID);
+}
+
+function mount() {
+  let host = hostElement();
+  if (host?.shadowRoot) return host;
+  host = document.createElement('div');
+  host.id = HOST_ID;
+  host.setAttribute('data-stockfish-commentary', 'on');
+  host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483646;width:420px;max-width:calc(100vw - 24px);pointer-events:none;';
+  const shadow = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = globalThis.STOCKFISH_OVERLAY_CSS || '';
+  const root = document.createElement('div');
+  root.className = 'sf-anchor';
+  shadow.append(style, root);
+  (document.body || document.documentElement).append(host);
+  host._root = root;
+  return host;
+}
+
+if (window === window.top) {
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type !== 'commentary-render') return;
+    if (!message.payload) {
+      hostElement()?.remove();
+      return;
+    }
+    const host = mount();
+    globalThis.StockfishCard?.renderCard(host._root, message.payload);
+  });
+}

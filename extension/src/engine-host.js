@@ -1,0 +1,358 @@
+// Offscreen document. Stockfish stays here so a service-worker restart does not
+// kill a search. The fair-play plan is applied before any search is started,
+// and again before a result is shown or sent to the stream relay.
+import { Engine } from './engine.js';
+import { uciToSan } from './chess-utils.js';
+import { collectPlayContext, readBoard } from './board-reader.js';
+import { planTick, toPublicUpdate } from './fair-play.js';
+import {
+  buildLiveModel, buildRecapModel, fenForSnapshot, findKeyMistakes,
+  positionsFromSans, sideToMoveFromClock, whiteScore,
+} from './commentary-format.js';
+
+const LIVE_DEPTH = 12;
+const RECAP_DEPTH = 8;
+const POLL_MS = 800;
+
+const session = {
+  running: false,
+  tabId: null,
+  boardIndex: 0,
+  delayMs: 0,
+  port: 8080,
+  inPage: true,
+  relay: true,
+  gameEndedAt: null,
+  observedAt: null,
+  fen: null,
+  orientation: 'w',
+  gen: 0,
+  lines: new Map(),
+  searchingFen: null,
+  release: null,
+  recapKey: '',
+  recapModel: null,
+  socket: null,
+  queued: null,
+};
+
+let engine;
+let timer;
+let ticking = false;
+let pendingOnce = null;
+
+function ensureEngine() {
+  if (engine) return;
+  engine = new Engine({
+    onInfo(job, info) {
+      if (!session.running || job.gen !== session.gen) return;
+      if (job.once) {
+        job.best = info;
+        return;
+      }
+      if (!session.release?.compute) return;
+      session.lines.set(info.multipv || 1, info);
+      if (session.release.release) publishLive();
+    },
+    onBestMove(job) {
+      if (!job.once || !pendingOnce) return;
+      const done = pendingOnce;
+      pendingOnce = null;
+      done(job.best || null);
+    },
+  });
+}
+
+function halt() {
+  session.gen += 1;
+  session.lines = new Map();
+  session.searchingFen = null;
+  if (pendingOnce) {
+    const done = pendingOnce;
+    pendingOnce = null;
+    done(null);
+  }
+  engine?.stop();
+}
+
+function analyseLive(fen) {
+  if (session.searchingFen === fen && session.lines.size) return;
+  ensureEngine();
+  halt();
+  const gen = session.gen + 1;
+  session.gen = gen;
+  session.searchingFen = fen;
+  engine.analyse({ fen, depth: LIVE_DEPTH, multipv: 3, gen, once: false });
+}
+
+function searchOnce(fen) {
+  ensureEngine();
+  halt();
+  const gen = session.gen + 1;
+  session.gen = gen;
+  const job = { fen, depth: RECAP_DEPTH, multipv: 1, gen, once: true, best: null };
+  return new Promise((resolve) => {
+    const timerId = setTimeout(() => {
+      if (pendingOnce) {
+        pendingOnce = null;
+        resolve(job.best || null);
+      }
+    }, 20000);
+    pendingOnce = (info) => {
+      clearTimeout(timerId);
+      resolve(info);
+    };
+    engine.analyse(job);
+  });
+}
+
+function emit(release, model) {
+  const payload = toPublicUpdate(release, model);
+  chrome.storage.session.set({
+    commentaryState: { running: session.running, payload, updatedAt: Date.now(), tabId: session.tabId },
+  }).catch(() => {});
+  if (session.inPage && session.tabId) {
+    chrome.tabs.sendMessage(session.tabId, { type: 'commentary-render', payload }).catch(() => {});
+  }
+  if (session.relay) relay(payload);
+}
+
+function publishLive() {
+  if (!session.release?.compute || !session.fen) {
+    emit(session.release || { compute: false, release: false, reason: 'withheld' }, null);
+    return;
+  }
+  const model = buildLiveModel(session.fen, [...session.lines.values()], session.orientation || 'w');
+  emit(session.release, model);
+}
+
+function relay(payload) {
+  const packet = JSON.stringify({ type: 'publish', payload });
+  const send = () => {
+    if (session.socket?.readyState === WebSocket.OPEN) session.socket.send(packet);
+    else session.queued = packet;
+  };
+  if (!session.socket || session.socket.readyState === WebSocket.CLOSING || session.socket.readyState === WebSocket.CLOSED) {
+    try { session.socket = new WebSocket(`ws://127.0.0.1:${session.port}/commentary`); }
+    catch { return; }
+    session.socket.onopen = () => {
+      if (session.queued && session.socket?.readyState === WebSocket.OPEN) session.socket.send(session.queued);
+      session.queued = null;
+    };
+    session.socket.onerror = () => {};
+  }
+  send();
+}
+
+function merge(boardResults, playResults) {
+  const entries = [];
+  const count = Math.max(boardResults?.length || 0, playResults?.length || 0);
+  for (let i = 0; i < count; i++) entries.push({ board: boardResults?.[i]?.result, play: playResults?.[i]?.result });
+  const boardEntry = entries.find((e) => e.board && (e.board.placement || e.board.fen) && !e.board.transient)
+    || entries.find((e) => e.board?.transient)
+    || entries.find((e) => e.board?.boardCount);
+  const top = entries.find((e) => e.play?.top) || entries[0] || {};
+  const play = boardEntry?.play || {};
+  const topPlay = top.play || {};
+  return {
+    board: boardEntry?.board || null,
+    play: {
+      username: play.username || topPlay.username || null,
+      players: play.players?.length ? play.players : (topPlay.players || []),
+      gameOver: play.gameOver != null ? play.gameOver : (topPlay.gameOver ?? null),
+      moves: play.moves?.length ? play.moves : (topPlay.moves || []),
+      runningClock: play.runningClock || topPlay.runningClock || null,
+      href: play.href || topPlay.href || '',
+    },
+  };
+}
+
+async function readPage() {
+  const target = { tabId: session.tabId, allFrames: true };
+  const [boards, plays] = await Promise.all([
+    chrome.scripting.executeScript({ target, func: readBoard, args: [session.boardIndex] }),
+    chrome.scripting.executeScript({ target, func: collectPlayContext }),
+  ]);
+  return merge(boards, plays);
+}
+
+function planFrom(merged) {
+  if (merged.board?.transient) return null;
+  const orientation = merged.board?.orientation === 'b' ? 'b' : 'w';
+  const turn = sideToMoveFromClock(orientation, merged.play.runningClock);
+  const fen = fenForSnapshot({
+    fen: merged.board?.fen,
+    placement: merged.board?.placement,
+    moves: merged.play.moves,
+    turn,
+  });
+  const plan = planTick(session, {
+    now: Date.now(),
+    fen,
+    ctx: {
+      url: merged.play.href,
+      username: merged.play.username,
+      players: merged.play.players,
+      gameOver: merged.play.gameOver,
+    },
+  });
+  session.gameEndedAt = plan.gameEndedAt;
+  session.observedAt = plan.observedAt;
+  session.fen = plan.fen;
+  session.orientation = orientation;
+  session.release = plan.release;
+  return { plan, moves: merged.play.moves || [] };
+}
+
+async function stillRecap() {
+  try {
+    const merged = await readPage();
+    // A piece sliding between squares is not a new game. Keep the recap.
+    if (merged.board?.transient) return session.running;
+    const fresh = planFrom(merged);
+    return fresh?.plan.action === 'recap';
+  } catch {
+    return false;
+  }
+}
+
+async function buildRecap(moves, finalFen) {
+  const key = `${(moves || []).join(' ')}|${finalFen || ''}`;
+  if (session.recapKey === key && session.recapModel) return session.recapModel;
+  session.recapKey = key;
+  session.recapModel = null;
+  const positions = positionsFromSans(moves || []);
+  if (!positions) {
+    if (!finalFen) return null;
+    const info = await searchOnce(finalFen);
+    if (session.recapKey !== key || !info?.pv?.length) return null;
+    session.recapModel = buildRecapModel({ mistakes: [], finalModel: buildLiveModel(finalFen, [info], session.orientation) });
+    return session.recapModel;
+  }
+  const searched = [];
+  const list = positions.slice(0, 160);
+  for (const pos of list) {
+    if (!session.running || session.recapKey !== key) return null;
+    searched.push(await searchOnce(pos.fenBefore));
+    const still = await stillRecap();
+    if (!still) {
+      session.recapKey = '';
+      return null;
+    }
+  }
+  if (!session.running || session.recapKey !== key) return null;
+  const last = await searchOnce(positions.at(-1).fenAfter);
+  if (!session.running || session.recapKey !== key) return null;
+  const rows = positions.slice(0, 160).map((pos, i) => {
+    const before = searched[i];
+    const after = searched[i + 1] || last;
+    return {
+      ply: pos.ply,
+      san: pos.san,
+      label: pos.label,
+      mover: pos.mover,
+      bestSan: before?.pv?.[0] ? uciToSan(pos.fenBefore, before.pv[0]) : null,
+      evalBefore: before ? whiteScore(before, pos.fenBefore.split(' ')[1]) : null,
+      evalAfter: after ? whiteScore(after, pos.fenAfter.split(' ')[1]) : null,
+    };
+  });
+  const finalInfo = last?.pv?.length ? last : null;
+  session.recapModel = buildRecapModel({
+    mistakes: findKeyMistakes(rows),
+    finalModel: finalInfo ? buildLiveModel(positions.at(-1).fenAfter, [finalInfo], session.orientation) : null,
+  });
+  return session.recapModel;
+}
+
+async function tick() {
+  if (!session.running || ticking) return;
+  ticking = true;
+  try {
+    let read;
+    try { read = planFrom(await readPage()); }
+    catch {
+      halt();
+      emit({ compute: false, release: false, reason: 'unsure-page' }, null);
+      return;
+    }
+    if (!read) return;
+    const { plan, moves } = read;
+    if (plan.action === 'stop' || plan.action === 'wait') {
+      halt();
+      session.recapKey = '';
+      session.recapModel = null;
+      emit(plan.release, null);
+      return;
+    }
+    if (plan.action === 'recap') {
+      if (!plan.release.release) emit(plan.release, null);
+      const model = await buildRecap(moves, plan.fen);
+      let fresh;
+      try { fresh = planFrom(await readPage()); } catch { fresh = null; }
+      if (!fresh || fresh.plan.action !== 'recap' || !fresh.plan.release.compute) {
+        halt();
+        session.recapModel = null;
+        emit(fresh?.plan.release || { compute: false, release: false, reason: 'own-game-ongoing' }, null);
+        return;
+      }
+      if (fresh.plan.release.release && model && session.recapKey) emit(fresh.plan.release, model);
+      else emit(fresh.plan.release, null);
+      return;
+    }
+    session.recapKey = '';
+    session.recapModel = null;
+    if (plan.action === 'analyse') analyseLive(plan.fen);
+    if (plan.release.release) publishLive();
+    else emit(plan.release, null);
+  } finally {
+    ticking = false;
+  }
+}
+
+function begin(message) {
+  session.running = true;
+  session.tabId = message.tabId;
+  session.boardIndex = Number.isInteger(message.boardIndex) ? message.boardIndex : 0;
+  session.delayMs = Math.max(0, Number(message.delayMs) || 0);
+  session.port = Number(message.port) || 8080;
+  session.inPage = message.inPage !== false;
+  session.relay = message.relay !== false;
+  session.gameEndedAt = null;
+  session.observedAt = null;
+  session.fen = null;
+  session.release = null;
+  session.recapKey = '';
+  session.recapModel = null;
+  halt();
+  emit({ compute: false, release: false, reason: 'checking' }, null);
+  if (timer) clearInterval(timer);
+  timer = setInterval(() => { tick(); }, POLL_MS);
+  tick();
+}
+
+function shutdown() {
+  session.running = false;
+  if (timer) clearInterval(timer);
+  timer = null;
+  halt();
+  const payload = toPublicUpdate({ compute: false, release: false, reason: 'stopped' }, null);
+  if (session.tabId) chrome.tabs.sendMessage(session.tabId, { type: 'commentary-render', payload: null }).catch(() => {});
+  if (session.relay) relay(payload);
+  chrome.storage.session.set({ commentaryState: { running: false, payload, updatedAt: Date.now() } }).catch(() => {});
+  try { session.socket?.close(); } catch { /* already closed */ }
+  session.socket = null;
+  chrome.offscreen.closeDocument().catch(() => {});
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.target !== 'engine-host') return;
+  if (message.type === 'commentary-ping') respond({ ok: true });
+  else if (message.type === 'commentary-start') { begin(message); respond({ ok: true }); }
+  else if (message.type === 'commentary-stop') { shutdown(); respond({ ok: true }); }
+  else respond({ error: 'Unknown commentary request.' });
+  return true;
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (session.running && tabId === session.tabId) shutdown();
+});

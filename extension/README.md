@@ -16,6 +16,43 @@ A Chrome / Edge extension with Stockfish 19 built in, for studying and teaching.
 
 The source reader also supports Chessground-style boards, `data-fen` boards, and annotated `data-square` / `data-piece` markup. It does not recognize video, canvas-only boards, or boards inside frames. Site markup changes may require an adapter update. Without full FEN data, midgame en passant and earlier move counters are unknown. Start capture from the starting position for complete move history and rights. Two missed half-moves can be recovered; larger unknown jumps require resync.
 
+## Commentary overlay
+
+Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. Start it from the toolbar popup on the Chess.com tab you want to follow. The card updates by itself when the position changes.
+
+![Commentary card in the extension popup](docs/popup.png)
+
+![The same card on the transparent OBS overlay, shown here on a dark page so it is visible](docs/overlay.png)
+
+Two places can show it:
+
+- **On the Chess.com page**, in the top-right corner. It does not take clicks, so it does not press the board.
+- **In OBS**, as a browser source. The page background is transparent.
+
+### Fair play
+
+Chess.com forbids engine assistance in your own games. This extension follows that, and it does not try to evade Chess.com’s detection: it does not click the board, play moves, disguise its traffic, or hide itself.
+
+Live best-move analysis runs only when you are spectating someone else’s game, watching a broadcast or TV game, standing on the analysis board, or reviewing a finished game. When the logged-in account is a player in an ongoing live or daily game, the card shows no move, eval, or arrow, and Stockfish is not started. The same silence is the default when the page is unclear — a missing username, an unreadable player list, or an unexpected URL.
+
+A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off. There is no switch to force the engine on.
+
+After your own game ends, the recap lists the sharpest mistakes (“The best move was Nf3”) once the delay has passed. Opening the same game on the analysis board is also allowed, because that page is not an ongoing game.
+
+### OBS browser source
+
+1. From the repository root, run `npm start`. Leave it running.
+2. In the extension popup, turn on **Send it to the OBS overlay** and press **Start commentary**. Allow `http://127.0.0.1` if Chrome asks. The default relay port is **8080** (the same `PORT` as the local server).
+3. In OBS, add a **Browser** source:
+   - URL: `http://127.0.0.1:8080/overlay.html`
+   - Width **440**, height **640**
+   - Turn on transparent background if your OBS version has that checkbox. The page itself has no background color.
+4. Custom CSS can stay empty. Do not point OBS at a `chrome-extension://` URL; OBS cannot see the extension, so the local page is the source.
+
+The extension publishes JSON to `ws://127.0.0.1:8080/commentary`. The overlay subscribes to that socket. A local WebSocket is used because a `BroadcastChannel` cannot cross from the extension into OBS. While commentary is withheld, the relay sends a card with no move and no evaluation, including an explicit clear so a previous move does not stay on stream.
+
+`overlay.html?demo=1` shows a sample card without the extension, which is useful for framing the source.
+
 ## Access and data
 
 - `activeTab` and `scripting` read only the tab you select with the toolbar, using temporary access. Starting tracking may ask for optional access to that site so the studio can keep reading after the popup closes. No blanket host access is requested at install time.
@@ -37,7 +74,7 @@ Then open `chrome://extensions` (or `edge://extensions`), turn on **Developer mo
 
 After changing anything in `web-app` or `src`, run `npm run build` again and press **Reload** on the extension card.
 
-Version 1.1.0 adds permissions and a website bridge. Reload the unpacked extension, review any browser prompt, then reload an already-open website studio so the bridge is available. Tracking sessions must be restarted after reloading the extension or restarting the browser.
+Version 1.2.0 adds the commentary overlay and the `offscreen` permission used to keep Stockfish running. Reload the unpacked extension after updating. Tracking and commentary sessions must be restarted after a reload or a browser restart.
 
 ## Tests
 

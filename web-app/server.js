@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { attachCommentaryRelay } from './relay.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 try {
@@ -24,7 +25,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-http
+const server = http
   .createServer((req, res) => {
     let urlPath;
     try {
@@ -49,7 +50,9 @@ http
       res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
       res.end(data);
     });
-  })
-  .listen(PORT, '127.0.0.1', () => {
-    console.log(`Stockfish analysis board running at http://localhost:${PORT}`);
   });
+attachCommentaryRelay(server);
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Stockfish analysis board running at http://localhost:${PORT}`);
+  console.log(`Commentary overlay for OBS: http://127.0.0.1:${PORT}/overlay.html`);
+});
