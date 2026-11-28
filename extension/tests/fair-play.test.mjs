@@ -24,7 +24,12 @@ test('page classification stays narrow', () => {
   assert.equal(classifyChessPage('https://www.chess.com/events/candidates'), 'broadcast');
   assert.equal(classifyChessPage('https://chess.com/play/tv'), 'broadcast');
   assert.equal(classifyChessPage('https://www.chess.com/tv'), 'broadcast');
+  assert.equal(classifyChessPage('https://www.chess.com/es/tv'), 'broadcast');
+  assert.equal(classifyChessPage('https://www.chess.com/fr/analysis'), 'analysis');
   assert.equal(classifyChessPage(live), 'live');
+  assert.equal(classifyChessPage('https://www.chess.com/games/view/249648'), 'live');
+  assert.equal(classifyChessPage('https://www.chess.com/games/view'), 'live');
+  assert.equal(classifyChessPage('https://www.chess.com/games/viewer'), 'other');
   assert.equal(classifyChessPage('https://www.chess.com/play/online'), 'live');
   assert.equal(classifyChessPage(daily), 'daily');
   assert.equal(classifyChessPage('https://www.chess.com/play/computer'), 'computer');
@@ -91,6 +96,34 @@ test('spectating, broadcasts, and the analysis board may analyse', () => {
 
   const finished = decideFairPlay({ url: live, username: 'Nora', players: ['Magnus', 'Hikaru'], gameOver: true });
   assert.equal(finished.reason, 'finished-game');
+});
+
+test('a spectating label never overrides your own ongoing game', () => {
+  const ctx = { url: live, username: 'Nora', players: ['Nora', 'Magnus'], gameOver: false, spectating: true, loggedOut: false };
+  const plan = planTick({ delayMs: 0 }, { ctx, fen: leaked.fen, now: 10 });
+  assert.equal(plan.action, 'stop');
+  assert.equal(plan.release.compute, false);
+  assertHidden(toPublicUpdate(plan.release, leaked));
+});
+
+test('logged-out broadcast may run, and a live game without a spectating label stays off', () => {
+  const tv = decideFairPlay({ url: 'https://www.chess.com/tv', username: null, players: [], gameOver: null, loggedOut: true });
+  assert.equal(tv.reason, 'broadcast');
+  assert.equal(tv.compute, true);
+  const guest = decideFairPlay({ url: live, username: null, players: ['Magnus', 'Hikaru'], gameOver: false, loggedOut: true });
+  assert.equal(guest.reason, 'unsure-players');
+  assert.equal(guest.compute, false);
+  const watching = decideFairPlay({ url: live, username: null, players: ['Magnus', 'Hikaru'], gameOver: false, spectating: true });
+  assert.deepEqual(watching, { mode: 'allow', reason: 'spectating', compute: true });
+  const puzzleOnAnalysis = decideFairPlay({ url: 'https://www.chess.com/analysis', puzzleUi: true });
+  assert.deepEqual(puzzleOnAnalysis, { mode: 'block', reason: 'puzzle', compute: false });
+  const finished = decideFairPlay({ url: live, username: null, players: ['Magnus', 'Hikaru'], gameOver: true, loggedOut: true });
+  assert.equal(finished.reason, 'finished-game');
+});
+
+test('a page with no board is a non-game and stays off', () => {
+  assert.deepEqual(decideFairPlay({ url: 'https://www.chess.com/news', hasBoard: false }), { mode: 'block', reason: 'non-game', compute: false });
+  assert.deepEqual(decideFairPlay({ url: 'https://www.chess.com/news' }), { mode: 'block', reason: 'unsure-page', compute: false });
 });
 
 test('a broadcast or computer game you are playing is blocked until it ends', () => {

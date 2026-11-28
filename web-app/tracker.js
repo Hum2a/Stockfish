@@ -8,19 +8,20 @@ window.addEventListener('message', (event) => {
   if (request) { requests.delete(event.data.id); clearTimeout(request.timer); request.resolve(event.data.response); }
 });
 
-async function request(type, session) {
+async function request(type, session, extra = {}) {
+  const message = { type, session, tabId: extra.tabId, windowId: extra.windowId, follow: extra.follow };
   if (location.protocol === 'chrome-extension:' && globalThis.chrome?.runtime?.sendMessage) {
-    return chrome.runtime.sendMessage({ type, session });
+    return chrome.runtime.sendMessage(message);
   }
   return new Promise((resolve, reject) => {
     const id = crypto.randomUUID();
     const timer = setTimeout(() => { requests.delete(id); reject(new Error('Extension unavailable. Install or reload it, then reopen tracking from the source tab.')); }, 4000);
     requests.set(id, { resolve, timer });
-    window.postMessage({ channel: 'stockfish-tracker-request', id, type, session }, location.origin);
+    window.postMessage({ channel: 'stockfish-tracker-request', id, ...message }, location.origin);
   });
 }
 
-export function setupTracker({ apply, setFollowing, onDisconnected }) {
+export function setupTracker({ apply, setFollowing, onDisconnected, onAnalysis, onBlocked }) {
   let session = new URLSearchParams(location.hash.slice(1)).get('follow');
   if (!/^[a-f0-9-]{36}$/.test(session || '')) session = null;
   let sourceGame;
@@ -95,6 +96,136 @@ export function setupTracker({ apply, setFollowing, onDisconnected }) {
       if (session === current) timer = setTimeout(poll, 800);
     }
   }
+  let bridgeWatching = false;
+  const showPicker = (visible) => {
+    $('bridge-window-label').hidden = !visible;
+    $('bridge-tab-label').hidden = !visible;
+    $('bridge-follow-label').hidden = !visible;
+    $('bridge-watch').hidden = !visible;
+  };
+  const fillSelect = (select, options, label) => {
+    select.replaceChildren(...options.map((option) => {
+      const el = document.createElement('option');
+      el.value = String(option.value);
+      el.textContent = label(option);
+      return el;
+    }));
+  };
+  let catalog = { windows: [], tabs: [] };
+  const renderCatalog = () => {
+    const windows = catalog.windows.length ? catalog.windows : [...new Map(catalog.tabs.map((tab) => [tab.windowId, { id: tab.windowId }])).values()];
+    fillSelect($('bridge-window'), windows, (win) => `Window ${win.id}${win.focused ? ' · focused' : ''}`);
+    const windowId = Number($('bridge-window').value);
+    const tabs = catalog.tabs.filter((tab) => !windowId || tab.windowId === windowId);
+    fillSelect($('bridge-tab'), tabs, (tab) => `${tab.title || 'Chess.com'} · ${tab.path || ''}`);
+    showPicker(tabs.length > 0);
+  };
+  const pullTabs = async () => {
+    const listed = await request('bridge-tabs');
+    if (listed?.needsConsent) {
+      $('bridge-note').textContent = `Allow ${listed.origin || 'this site'} in the Stockfish extension popup, then click Connect again.`;
+      showPicker(false);
+      return;
+    }
+    if (listed?.error) throw new Error(listed.error);
+    catalog = { windows: listed.windows || [], tabs: listed.tabs || [] };
+    if (!catalog.tabs.length) {
+      $('bridge-note').textContent = 'No Chess.com tab is open.';
+      showPicker(false);
+      return;
+    }
+    $('bridge-note').textContent = 'Pick a Chess.com tab. Games you are playing are not sent.';
+    renderCatalog();
+  };
+  $('bridge-connect').onclick = async () => {
+    try {
+      const consent = await request('bridge-request-consent');
+      if (consent?.error) throw new Error(consent.error);
+      if (consent?.needsConsent) {
+        $('bridge-note').textContent = `Open the Stockfish extension and choose Allow for ${consent.origin || 'this site'}.`;
+        showPicker(false);
+        return;
+      }
+      await pullTabs();
+    } catch (err) { $('bridge-note').textContent = err.message; }
+  };
+  $('bridge-window').onchange = renderCatalog;
+  $('bridge-watch').onclick = async () => {
+    const tabId = Number($('bridge-tab').value);
+    const windowId = Number($('bridge-window').value);
+    if (!tabId) return;
+    try {
+      const started = await request('bridge-watch', null, { tabId, windowId, follow: $('bridge-follow').value });
+      if (started?.error) throw new Error(started.error);
+      if (started?.needsConsent) {
+        $('bridge-note').textContent = 'Allow this site in the extension popup before watching.';
+        return;
+      }
+      bridgeWatching = true;
+      session = null;
+      $('tracking-stop').hidden = false;
+      status('Watching the Chess.com tab…', 'waiting');
+      pollBridge();
+    } catch (err) { $('bridge-note').textContent = err.message; }
+  };
+  async function pollBridge() {
+    if (!bridgeWatching) return;
+    try {
+      const snapshot = await request('bridge-read');
+      if (!bridgeWatching) return;
+      if (!snapshot || snapshot.error) throw new Error(snapshot?.error || 'Extension did not respond.');
+      if (snapshot.needsConsent || snapshot.blocked || snapshot.watching === false) {
+        if (following) onDisconnected();
+        onBlocked?.(snapshot);
+        status(snapshot.status || snapshot.error || 'Engine output is off.', 'error');
+        return;
+      }
+      const stable = {
+        placement: snapshot.placement,
+        fen: snapshot.fen,
+        orientation: snapshot.orientation || 'w',
+        host: snapshot.host || 'www.chess.com',
+        adapter: snapshot.adapter || 'Chess.com',
+        moves: snapshot.moves || [],
+      };
+      if (!stable.placement && !stable.fen) {
+        status(snapshot.status || 'Waiting for a position…', 'waiting');
+        return;
+      }
+      lastStable = stable;
+      sourceGame.update(stable, { turn: $('tracking-turn').value, castling: $('tracking-castling').value, reset: false });
+      if (following) applySource();
+      onAnalysis?.(snapshot.analysis);
+      status(`${snapshot.status || 'Watching'} · ${stable.host}`, 'live');
+    } catch (err) {
+      if (!bridgeWatching) return;
+      if (following) onDisconnected();
+      status(err.message, 'error');
+    } finally {
+      if (bridgeWatching) timer = setTimeout(pollBridge, 800);
+    }
+  }
+  const stopBridge = async () => {
+    if (!bridgeWatching) return false;
+    const result = await request('bridge-stop');
+    if (result?.error) throw new Error(result.error);
+    bridgeWatching = false;
+    clearTimeout(timer);
+    return true;
+  };
+  const originalStop = $('tracking-stop').onclick;
+  $('tracking-stop').onclick = async () => {
+    if (bridgeWatching) {
+      try {
+        await stopBridge();
+        $('tracking-stop').hidden = true;
+        status('Watching stopped.');
+      } catch (err) { status(err.message, 'error'); }
+      return;
+    }
+    return originalStop?.();
+  };
+
   if (session) {
     $('tracking-stop').hidden = $('tracking-follow').hidden = $('tracking-setup').hidden = false;
     $('tracking-help').hidden = true;

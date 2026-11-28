@@ -38,6 +38,8 @@ export class Engine {
     this.stopping = false;
     this.pending = null;
     this.current = null;
+    this.threads = 1;
+    this.hash = 16;
 
     this.worker = new Worker(path);
     this.worker.onmessage = (e) => this.handle(String(e.data));
@@ -76,9 +78,20 @@ export class Engine {
     if (!job) return;
     this.current = job;
     this.searching = true;
+    const threads = job.threads ?? 1;
+    const hash = job.hash ?? 16;
+    if (threads !== this.threads) {
+      this.send(`setoption name Threads value ${threads}`);
+      this.threads = threads;
+    }
+    if (hash !== this.hash) {
+      this.send(`setoption name Hash value ${hash}`);
+      this.hash = hash;
+    }
     this.send(`setoption name MultiPV value ${job.multipv}`);
     this.send(`position fen ${job.fen}`);
-    this.send(`go depth ${job.depth}`);
+    if (job.movetime) this.send(`go movetime ${job.movetime}`);
+    else this.send(`go depth ${job.depth}`);
   }
 
   handle(line) {

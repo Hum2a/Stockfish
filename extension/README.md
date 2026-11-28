@@ -18,7 +18,17 @@ The source reader also supports Chessground-style boards, `data-fen` boards, and
 
 ## Commentary overlay
 
-Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. Start it from the toolbar popup on the Chess.com tab you want to follow. The card updates by itself when the position changes.
+Commentary is a card that reads “The best move is Nf3”, with a mini board and arrow, the moving piece, an eval bar (`+1.3` or `mate in 3`), and the next two lines. It animates in when the move changes. In the toolbar popup, choose the Chess.com tab — or follow whichever tab is focused in a window. The extension then decides for itself whether that page is a broadcast, a game you are spectating, the analysis board, a finished game, a puzzle, a page that is not a game, or your own ongoing game. It keeps reading as moves are played, and it starts over when that tab reloads, changes route, or opens another game.
+
+### Overrides
+
+The popup’s **Overrides** section has an **Auto** choice for each automatic decision, and **Reset all to auto** puts every control back. The choices are saved in `chrome.storage.local` and apply to a commentary session that is already running.
+
+Auto means: follow the tab you picked, detect the page, use the board’s orientation and side to move, read the position from the page, analyse when that position changes, search to depth 12 with 3 lines, show White’s eval in pawns, show the card with its animation, use no stream delay, recap your own finished game, and send the relay. You can instead pin the window’s focused tab, force spectating, broadcast, analysis, review, or off, flip the board, set the side to move, paste a FEN or PGN, freeze the position, pause, freeze, or demand analysis, set depth or movetime, MultiPV, threads, and hash, switch the eval to the side to move or to centipawns, hide the card or its animation, set a stream delay, turn the recap on or off, and turn the relay on or off.
+
+![Override controls, each set to Auto](docs/popup-overrides.png)
+
+![Choose the Chess.com tab to watch](docs/popup-targets.png)
 
 ![Commentary card in the extension popup](docs/popup.png)
 
@@ -35,9 +45,33 @@ Chess.com forbids engine assistance in your own games. This extension follows th
 
 Live best-move analysis runs only when you are spectating someone else’s game, watching a broadcast or TV game, standing on the analysis board, or reviewing a finished game. When the logged-in account is a player in an ongoing live or daily game, the card shows no move, eval, or arrow, and Stockfish is not started. The same silence is the default when the page is unclear — a missing username, an unreadable player list, or an unexpected URL.
 
-A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off. There is no switch to force the engine on.
+A stream delay only postpones an overlay that is already allowed. For your own games it releases a post-game recap after the game has ended, plus the delay. It never releases analysis mid-game, and it is not a way to compute a move early and hold it. Puzzles stay off unless you explicitly override the page type.
+
+One choice cannot be overridden. When the logged-in account is a player in an ongoing live or daily game, including when the result is still unreadable, the page, position, analysis, recap, and engine overrides are ignored. Following the focused tab, the card, its animation, the relay, and the board orientation still apply, but Stockfish does not start, and the card does not show a move, eval, or arrow. The popup says the page override is ignored. Forcing spectating, analysis, review, a pasted FEN, or analyse-on-demand does not bypass that. An unclear page that is not your game can be forced on. After your own game has ended, the recap and the other overrides apply again.
 
 After your own game ends, the recap lists the sharpest mistakes (“The best move was Nf3”) once the delay has passed. Opening the same game on the analysis board is also allowed, because that page is not an ongoing game.
+
+Chess.com is readable after the popup closes because the extension requests `https://www.chess.com/*`. The `tabs` permission is what lets the popup list windows and tab titles so you can pick a target. Other sites still need the optional permission used by board tracking. `alarms` wakes the service worker about once a minute while commentary is running, and only restarts the offscreen engine when that document is gone.
+
+A public finished game (`/games/view/…`, `/game/live/…`, or `/game/daily/…` after the result is on the page) is a finished review: the players, the score, and the moves are read, and the engine may run. An in-progress game on a public events page is a broadcast. A logged-out visit to `/game/live/…` is often redirected by Chess.com to the play lobby; that lobby is not treated as spectating.
+
+### Analysis board in another tab
+
+The local board (`http://localhost` or `http://127.0.0.1`, any port) and `https://stockfish.humza.website` can ask the extension to list Chess.com tabs. The page click only requests access. The popup’s **Allow this analysis board** is the consent, stored for that exact origin. **Allow this origin** adds another https studio. Chess.com cannot be added, so a chess page cannot ask for other tabs. Until you allow the site, it receives no tab list and no position.
+
+The same fair-play rule crosses the bridge. Your own ongoing live or daily game is not sent: no FEN, no moves, no evaluation, even if every override says to analyse. Puzzles and other blocked pages are not sent either. An unclear page that is not your game can be forced on, and then the position is sent.
+
+### Store package
+
+`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-1.4.0.zip`. The manifest is at the root of the zip. The writer runs on Node 22.0 and marks filenames as UTF-8. Load `extension/dist` unpacked while developing, or unzip the package and load that folder for a clean install. The zip is the file to upload to the Chrome Web Store; this repository does not publish it.
+
+### End-to-end setup
+
+1. From the repository root, `npm install` and `npm start`. Open <http://127.0.0.1:8080>.
+2. `npm run build`, then load `extension/dist`. Or `npm run package`, unzip `extension/release/stockfish-analysis-board-1.4.0.zip`, and load that folder.
+3. On the analysis board, click **Connect Chess.com tabs**.
+4. Open the extension popup and choose **Allow this analysis board**.
+5. Pick the window and Chess.com tab, then **Watch this game**.
 
 ### OBS browser source
 
@@ -57,7 +91,7 @@ The extension publishes JSON to `ws://127.0.0.1:8080/commentary`. The overlay su
 
 - `activeTab` and `scripting` read only the tab you select with the toolbar, using temporary access. Starting tracking may ask for optional access to that site so the studio can keep reading after the popup closes. No blanket host access is requested at install time.
 - `storage` keeps source/viewer session bindings in browser-session storage so service-worker restarts do not lose the connection. Closing the source or viewer clears its binding.
-- A content script on `stockfish.humza.website`, `localhost`, and `127.0.0.1` relays the studio's tracking requests. Each web session is restricted to the viewer tab that started it. This bridge cannot select arbitrary tabs or inject arbitrary code.
+- A content script on `stockfish.humza.website`, `localhost`, and `127.0.0.1` relays the analysis board's requests. Extra https origins are registered only after you add them in the popup. The board can list and watch Chess.com tabs, and only after you allow that origin. It cannot inject scripts or read a game you are playing.
 - The source reader returns only board positions, orientation, adapter name and hostname. It never clicks the source board or makes moves. Positions are analyzed locally; tracking sessions are not sent to a backend.
 - `contextMenus` preserves manual FEN/PGN selection imports.
 

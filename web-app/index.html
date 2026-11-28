@@ -18,7 +18,17 @@
   <div class="workspace-heading"><div><span class="eyebrow">THE ANALYSIS ROOM</span><h1>See the next possibility<span>.</span></h1><p>Explore a line. Understand a position. Find your edge.</p></div><span id="engine-status" class="status" role="status">Loading engine…</span></div>
   <section class="tracking-panel" aria-label="Tab tracking">
     <div class="tracking-header"><span class="tracking-icon" aria-hidden="true">◉</span><div class="tracking-copy"><strong>Follow a board</strong><p id="tracking-status" role="status">Your analysis, in step with another tab.</p></div><button id="tracking-help" aria-expanded="false" aria-controls="tracking-guide">Connect a tab ↗</button><button id="tracking-follow" hidden aria-pressed="true">Following</button><button id="tracking-stop" hidden>Stop tracking</button></div>
-    <div id="tracking-guide" hidden><p>Open a chessboard tab, click the Stockfish extension, choose <strong>Extension studio</strong> or <strong>stockfish.humza.website</strong>, then <strong>Start tracking</strong>. Keep the source tab open. To change boards, start again from the other tab.</p><p>Supports Chess.com, Chessground-style boards, and boards exposing FEN or annotated squares. Video, canvas-only, and embedded boards need a separate adapter.</p></div>
+    <div id="tracking-guide" hidden><p>Open a chessboard tab, click the Stockfish extension, choose <strong>Extension studio</strong> or <strong>stockfish.humza.website</strong>, then <strong>Start tracking</strong>. Keep the source tab open. To change boards, start again from the other tab.</p><p>Or connect this board below. The page cannot see other tabs by itself. You allow this exact address in the extension popup, then pick a Chess.com tab or window. A game you are playing is never sent.</p></div>
+    <div id="bridge-picker">
+      <p id="bridge-note" class="note">Connect the Stockfish extension, then allow this site in the extension popup. Only Chess.com tabs are listed.</p>
+      <div class="tracking-settings">
+        <button type="button" id="bridge-connect">Connect Chess.com tabs</button>
+        <label id="bridge-window-label" hidden>Window<select id="bridge-window"></select></label>
+        <label id="bridge-tab-label" hidden>Tab<select id="bridge-tab"></select></label>
+        <label id="bridge-follow-label" hidden>Follow<select id="bridge-follow"><option value="tab">This tab</option><option value="window">Focused tab in the window</option></select></label>
+        <button type="button" id="bridge-watch" hidden>Watch this game</button>
+      </div>
+    </div>
     <details id="tracking-setup" hidden>
       <summary>Position setup &amp; recovery</summary>
       <p class="note">When joining midgame, set the side to move and available castling rights. Resync starts a new captured game. En passant and earlier move counters are unknown unless the source supplies a complete FEN.</p>

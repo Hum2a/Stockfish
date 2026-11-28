@@ -1,23 +1,59 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Follow a board · Stockfish</title><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="overlay.css"></head>
 <body><header><span class="mark">♞</span><div><strong>stockfish</strong><small>COMMENTARY &amp; RECORDING</small></div></header>
-<h1>Follow the game.</h1><p>Open a Chess.com analysis, broadcast, or replay, then click this icon on that tab.</p>
+<h1>Follow the game.</h1><p>Pick the Chess.com tab or window to watch. The extension reads that page on its own and follows reloads, new games, and route changes.</p>
 <div id="source" role="status">Looking for a chessboard…</div>
 <label>Board<select id="board"><option value="0">Main board</option></select></label>
 <label>Open in<select id="destination"><option value="extension">Extension studio · works offline</option><option value="website">stockfish.humza.website</option></select></label>
 <button id="start" class="primary" disabled>Start tracking ↗</button><button id="open">Open studio without tracking</button>
 <section class="commentary">
   <h2>Commentary overlay</h2>
-  <p class="hint">Live engine output stays off while you are playing. Spectating, broadcasts, the analysis board, and a finished game are the only times it speaks.</p>
+  <p class="hint">Choose a tab, or follow whichever tab is focused in a window. Live engine output stays off while you are playing. Spectating, broadcasts, the analysis board, and a finished game are the only times it speaks.</p>
+  <label>Window<select id="window"></select></label>
+  <label>Tab<select id="target"></select></label>
   <div id="fair" role="status">Commentary is off until you start it.</div>
+  <p id="override-note" class="hint" hidden></p>
   <div id="card"></div>
-  <label>Stream delay (seconds)<input id="delay" type="number" min="0" max="600" value="0"></label>
-  <label>Relay port<input id="port" type="number" min="1" max="65535" value="8080"></label>
-  <label class="check"><input id="inpage" type="checkbox" checked> Show the card on the Chess.com page</label>
-  <label class="check"><input id="relay" type="checkbox" checked> Send it to the OBS overlay</label>
+  <section id="overrides">
+    <h2>Overrides</h2>
+    <p class="hint">Every control starts on Auto. Auto follows the page. Reset puts them all back. Your own ongoing live or daily game stays off no matter what these say.</p>
+    <button id="reset-overrides" type="button">Reset all to auto</button>
+    <label>Follow<select id="ov-follow"><option value="auto">Auto · this tab</option><option value="tab">This tab</option><option value="window">Focused tab in the window</option></select></label>
+    <label>Page<select id="ov-page"><option value="auto">Auto · detect the page</option><option value="spectating">Force spectating</option><option value="broadcast">Force broadcast</option><option value="analysis">Force analysis</option><option value="review">Force review</option><option value="off">Force off</option></select></label>
+    <label>Board orientation<select id="ov-orientation"><option value="auto">Auto</option><option value="w">White at the bottom</option><option value="b">Black at the bottom</option></select></label>
+    <label>Side to move<select id="ov-turn"><option value="auto">Auto</option><option value="w">White</option><option value="b">Black</option></select></label>
+    <label>Position source<select id="ov-position"><option value="auto">Auto · read the board</option><option value="fen">Pasted FEN</option><option value="pgn">Pasted PGN</option><option value="freeze">Freeze the current position</option></select></label>
+    <label id="fen-label" hidden>FEN<textarea id="ov-fen" rows="3" spellcheck="false"></textarea></label>
+    <label id="pgn-label" hidden>PGN<textarea id="ov-pgn" rows="4" spellcheck="false"></textarea></label>
+    <label>Analysis<select id="ov-analysis"><option value="auto">Auto · analyse when the position changes</option><option value="pause">Pause</option><option value="freeze">Freeze the current analysis</option><option value="demand">Analyse on demand</option></select></label>
+    <button id="analyse-now" type="button" hidden>Analyse now</button>
+    <label>Engine limit<select id="ov-limit"><option value="auto">Auto · depth 12</option><option value="depth">Depth</option><option value="movetime">Movetime (ms)</option></select></label>
+    <label id="limit-label" hidden>Limit value<input id="ov-limit-value" type="number" min="1" max="120000" value="12"></label>
+    <label>Lines (MultiPV)<select id="ov-multipv"><option value="auto">Auto · 3</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+    <label>Threads<select id="ov-threads"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></label>
+    <label>Hash (MB)<select id="ov-hash"><option value="auto">Auto</option><option value="16">16</option><option value="32">32</option><option value="64">64</option><option value="128">128</option><option value="256">256</option><option value="512">512</option></select></label>
+    <label>Eval perspective<select id="ov-perspective"><option value="auto">Auto · White</option><option value="white">White</option><option value="stm">Side to move</option></select></label>
+    <label>Eval format<select id="ov-format"><option value="auto">Auto · pawns</option><option value="pawns">Pawns</option><option value="cp">Centipawns</option></select></label>
+    <label>Card<select id="ov-card"><option value="auto">Auto · show on the page</option><option value="show">Always show</option><option value="hide">Hide</option></select></label>
+    <label>Card animation<select id="ov-animate"><option value="auto">Auto · on</option><option value="on">On</option><option value="off">Off</option></select></label>
+    <label>Stream delay<select id="ov-delay"><option value="auto">Auto · none</option><option value="custom">Custom</option></select></label>
+    <label id="delay-label" hidden>Delay seconds<input id="ov-delay-sec" type="number" min="0" max="600" value="0"></label>
+    <label>Post-game recap<select id="ov-recap"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
+    <label>OBS relay<select id="ov-relay"><option value="auto">Auto · on</option><option value="on">On</option><option value="off">Off</option></select></label>
+    <label>Relay port<input id="ov-port" type="number" min="1" max="65535" value="8080"></label>
+  </section>
   <button id="arm" class="primary" disabled>Start commentary</button>
   <button id="disarm" disabled>Stop commentary</button>
+  <section id="bridge-access">
+    <h2>Analysis board</h2>
+    <p class="hint">The website cannot see other tabs on its own. After you click Connect there, allow that exact address here. Localhost and the deployed studio are the only built-in sites. Your own ongoing game is never sent.</p>
+    <p id="bridge-pending" role="status">No analysis board is waiting.</p>
+    <button id="bridge-allow" type="button" hidden>Allow this analysis board</button>
+    <button id="bridge-deny" type="button" hidden>Don't allow</button>
+    <label>Another https origin<input id="bridge-origin" type="url" placeholder="https://studio.example" spellcheck="false"></label>
+    <button id="bridge-add" type="button">Allow this origin</button>
+  </section>
 </section>
-<p class="foot">Only this selected tab is read. Nothing is clicked or played on the board. Your own live and daily games are not analysed, not even on a delay, until the game is over.</p>
+<p class="foot">Only the tab you pick is read. Nothing is clicked or played on the board. Your own live and daily games are not analysed, not even on a delay, until the game is over. If the page is unclear, commentary stays off.</p>
 <script src="commentary-card.js"></script>
 <script type="module" src="popup.js"></script></body></html>

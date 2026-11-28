@@ -66,9 +66,21 @@ Click **Play best move** or an engine line to explore a recommendation. **Export
 
 After rebuilding, reload an already installed unpacked extension in `chrome://extensions` to pick up changes.
 
+## Connect the web app to a Chess.com tab
+
+A page cannot read other tabs by itself. The extension does, and only after you allow that exact site.
+
+1. From this folder, run `npm install`, then `npm start`. Leave that running and open <http://127.0.0.1:8080> (or <http://localhost:8080>).
+2. Build and load the extension: `npm run build`, then `chrome://extensions` → **Developer mode** → **Load unpacked** → the `extension/dist` folder. A clean install from the store zip is the same folder layout: unzip `extension/release/stockfish-analysis-board-1.4.0.zip` and load that folder. It is not uploaded anywhere by these commands.
+3. On the analysis board, click **Connect Chess.com tabs**.
+4. Open the extension popup and choose **Allow this analysis board** for that address. Localhost, 127.0.0.1, and `https://stockfish.humza.website` are the built-in sites. Another https studio can be added from the popup; Chess.com itself cannot.
+5. Back on the analysis board, pick a window and a Chess.com tab, then **Watch this game**. The board follows that tab's position. The extension's evaluation is shown when the fair-play rules allow the engine to run.
+
+Reload the extension after a rebuild, then reload the analysis board. A game you are playing is never listed as a position and never analysed, including when a page override says otherwise.
+
 ## Commentary overlay
 
-The extension can show a commentary card — the best move in SAN, a small board with an arrow, the evaluation, and two alternative lines — and repeat it on a transparent page for OBS. Setup, the fair-play rules, and the OBS steps are in [extension/README.md](extension/README.md#commentary-overlay).
+The extension can show a commentary card — the best move in SAN, a small board with an arrow, the evaluation, and two alternative lines — on a Chess.com tab or window you choose. It classifies that page on its own. Setup and the fair-play rules are in [extension/README.md](extension/README.md#commentary-overlay). `npm run package` writes a versioned zip for the Chrome Web Store.
 
 Live engine output is allowed only while you are spectating, watching a broadcast, using the analysis board, or reviewing a finished game. While you are a player in an ongoing live or daily game, the extension shows nothing and does not run the engine. It does not try to hide from Chess.com.
 

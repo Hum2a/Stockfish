@@ -740,6 +740,14 @@ const tracker = setupTracker({
     trackingUnavailable = true; engine.stop(); state.lines = []; state.analysis = null;
     renderAnalysis(); renderArrows();
   },
+  onAnalysis(analysis) {
+    if (analysis?.evalText) $('eval-label').textContent = analysis.evalText;
+  },
+  onBlocked(snapshot) {
+    trackingUnavailable = true; engine.stop(); state.lines = []; state.analysis = null;
+    renderAnalysis(); renderArrows();
+    showError(snapshot?.status || 'Engine output is off.');
+  },
 });
 // Local exploration pauses mirroring but keeps capturing source history.
 boardEl.addEventListener('pointerdown', () => tracker.explore(), { capture: true });

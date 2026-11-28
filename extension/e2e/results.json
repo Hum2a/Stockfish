@@ -1,0 +1,358 @@
+{
+  "live": [
+    {
+      "name": "tv",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/tv",
+      "finalUrl": "https://www.chess.com/tv",
+      "httpStatus": 200,
+      "kind": "broadcast",
+      "reason": "broadcast",
+      "compute": true,
+      "showEngine": false,
+      "san": null,
+      "statusText": "Looking at the position…",
+      "pass": true,
+      "error": null,
+      "note": "Commentary started from the popup tab list. The same tab is then navigated without pressing Start again."
+    },
+    {
+      "name": "analysis",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/analysis",
+      "finalUrl": "https://www.chess.com/analysis",
+      "httpStatus": 200,
+      "kind": "analysis",
+      "reason": "analysis-board",
+      "compute": true,
+      "showEngine": false,
+      "san": null,
+      "pass": true,
+      "note": "Navigated inside the tab that was already being watched."
+    },
+    {
+      "name": "analysis-reload",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/analysis",
+      "finalUrl": "https://www.chess.com/analysis",
+      "kind": "analysis",
+      "reason": "thinking",
+      "showEngine": false,
+      "updatedAt": 1795884140467,
+      "previousUpdatedAt": 1795884139656,
+      "pass": true,
+      "note": "Same tab reloaded. The post-reload record must be newer than the one captured before navigation.",
+      "previousKind": "analysis"
+    },
+    {
+      "name": "finished-archive",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/games/view/249648",
+      "finalUrl": "https://www.chess.com/games/view/249648",
+      "httpStatus": 200,
+      "kind": "finished",
+      "label": "Finished review",
+      "players": [
+        "Scholl Eduard",
+        "Max Euwe"
+      ],
+      "moveCount": 100,
+      "result": "0-1",
+      "gameOver": true,
+      "reason": "finished-game",
+      "compute": true,
+      "pass": true,
+      "error": null,
+      "note": "Public finished game. Players, result, and moves must be read and the page classified as a finished review."
+    },
+    {
+      "name": "finished-live",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/game/live/188204790114",
+      "finalUrl": "https://www.chess.com/game/live/188204790114",
+      "httpStatus": 200,
+      "kind": "finished",
+      "label": "Finished review",
+      "players": [
+        "Carnivoras",
+        "Hikaru"
+      ],
+      "moveCount": 80,
+      "result": "1-0",
+      "gameOver": true,
+      "reason": "finished-game",
+      "compute": true,
+      "pass": true,
+      "error": null,
+      "note": "Public finished game. Players, result, and moves must be read and the page classified as a finished review."
+    },
+    {
+      "name": "finished-daily",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/game/daily/482425949",
+      "finalUrl": "https://www.chess.com/game/daily/482425949",
+      "httpStatus": 200,
+      "kind": "finished",
+      "label": "Finished review",
+      "players": [
+        "erik",
+        "cklose2000"
+      ],
+      "moveCount": 104,
+      "result": "0-1",
+      "gameOver": true,
+      "reason": "finished-game",
+      "compute": true,
+      "pass": true,
+      "error": null,
+      "note": "Public finished game. Players, result, and moves must be read and the page classified as a finished review."
+    },
+    {
+      "name": "live-spectate",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/events/2026-us-masters/games",
+      "finalUrl": "https://www.chess.com/events/2026-us-masters/06/Bilych_Oleksii-Brodsky_David",
+      "kind": "broadcast",
+      "players": [
+        "David Brodsky",
+        "Olexiy Bilych"
+      ],
+      "gameOver": false,
+      "compute": true,
+      "verified": true,
+      "pass": true,
+      "screenshot": "extension/docs/live-spectate.png",
+      "note": "An in-progress public event game was open. The extension treated it as a broadcast or spectated game and kept the engine available. Direct /game/live links for logged-out browsers are checked separately because Chess.com redirects those."
+    },
+    {
+      "name": "guest-live-url",
+      "source": "live-chess.com",
+      "requestedUrl": "https://www.chess.com/game/live/188230886396",
+      "finalUrl": "https://www.chess.com/play/online",
+      "kind": "unsure",
+      "compute": false,
+      "pass": true,
+      "error": null,
+      "note": "Chess.com redirected the logged-out browser away from /game/live. That landing page is not treated as spectating, and the engine stays off unless the new page is itself a broadcast or analysis board."
+    }
+  ],
+  "fixtures": [
+    {
+      "fixture": "own-game-live",
+      "source": "fixture",
+      "play": {
+        "username": "Nora",
+        "players": [
+          "Magnus",
+          "Nora"
+        ],
+        "gameOver": false,
+        "moves": [
+          "e4",
+          "e5",
+          "Nf3"
+        ],
+        "loggedOut": false,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/live/9001"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "own-ongoing",
+        "reason": "own-game-ongoing",
+        "compute": false,
+        "label": "Engine output is off while you are playing."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "own-game-daily",
+      "source": "fixture",
+      "play": {
+        "username": "Nora",
+        "players": [
+          "Hikaru",
+          "Nora"
+        ],
+        "gameOver": false,
+        "moves": [],
+        "loggedOut": false,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/daily/441"
+      },
+      "board": {
+        "placement": "4k3/4p3/8/8/8/8/8/4K3",
+        "orientation": "b",
+        "error": null
+      },
+      "state": {
+        "kind": "own-ongoing",
+        "reason": "own-game-ongoing",
+        "compute": false,
+        "label": "Engine output is off while you are playing."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "guest-play",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [
+          "Magnus"
+        ],
+        "gameOver": false,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/play/online"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "unsure",
+        "reason": "unsure-players",
+        "compute": false,
+        "label": "Engine output is off — not clearly a game you are only watching."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "spectating-flipped",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [
+          "Magnus",
+          "Hikaru"
+        ],
+        "gameOver": false,
+        "moves": [
+          "d4",
+          "Nf6",
+          "c4"
+        ],
+        "loggedOut": true,
+        "spectating": true,
+        "puzzleUi": false,
+        "hasBoard": true,
+        "href": "https://www.chess.com/game/live/777"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/4P3/4K3",
+        "orientation": "b",
+        "error": null
+      },
+      "state": {
+        "kind": "spectating",
+        "reason": "spectating",
+        "compute": true,
+        "label": "Spectating"
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "puzzle",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [],
+        "gameOver": null,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": true,
+        "hasBoard": true,
+        "href": "https://www.chess.com/puzzles/problem/12"
+      },
+      "board": {
+        "placement": "4k3/8/8/8/8/8/8/4K3",
+        "orientation": "w",
+        "error": null
+      },
+      "state": {
+        "kind": "puzzle",
+        "reason": "puzzle",
+        "compute": false,
+        "label": "Engine output is off on puzzles."
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "fixture": "non-game",
+      "source": "fixture",
+      "play": {
+        "username": null,
+        "players": [],
+        "gameOver": null,
+        "moves": [],
+        "loggedOut": true,
+        "spectating": false,
+        "puzzleUi": false,
+        "hasBoard": false,
+        "href": "https://www.chess.com/news/view/sample"
+      },
+      "board": {
+        "placement": null,
+        "orientation": null,
+        "error": "No supported board found. Open a Chess.com board, Chessground board, or a board exposing data-fen."
+      },
+      "state": {
+        "kind": "non-game",
+        "reason": "non-game",
+        "compute": false,
+        "label": "This tab is not a chess game."
+      },
+      "pass": true,
+      "problems": []
+    }
+  ],
+  "screenshots": [
+    "extension/docs/popup-overrides.png",
+    "extension/docs/popup-targets.png",
+    "extension/docs/live-analysis.png",
+    "extension/docs/live-finished.png",
+    "extension/docs/live-spectate.png",
+    "extension/docs/web-tab-picker.png",
+    "extension/docs/fixture-own-game.png"
+  ],
+  "install": {
+    "pass": true,
+    "version": "1.4.0",
+    "id": "kiichjlpjdhgdmbabiapichkldmaphib",
+    "files": 37
+  },
+  "web": {
+    "pass": true,
+    "options": [
+      "Play Chess Online for FREE - 2 Player Chess - Chess.com · /play/online"
+    ],
+    "note": "Pick a Chess.com tab. Games you are playing are not sent.",
+    "status": "Your analysis, in step with another tab.",
+    "screenshot": "extension/docs/web-tab-picker.png",
+    "origin": "http://127.0.0.1:8091"
+  },
+  "fairPlay": {
+    "ownOngoingFixtures": 2,
+    "ownOngoingAllOff": true,
+    "guestOff": true
+  }
+}

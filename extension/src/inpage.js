@@ -26,6 +26,22 @@ function mount() {
 }
 
 if (window === window.top) {
+  let reported = location.href;
+  const reportLocation = () => {
+    const href = location.href;
+    if (href === reported) return;
+    reported = href;
+    chrome.runtime.sendMessage({ type: 'commentary-location', href }).catch(() => {});
+  };
+  // page-nav.js dispatches this from the page world, where Chess.com's
+  // pushState and replaceState actually run.
+  window.addEventListener('stockfish-commentary-location', reportLocation);
+  window.addEventListener('popstate', reportLocation);
+  window.addEventListener('pageshow', () => {
+    reported = '';
+    reportLocation();
+  });
+
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type !== 'commentary-render') return;
     if (!message.payload) {
@@ -33,6 +49,7 @@ if (window === window.top) {
       return;
     }
     const host = mount();
+    host._root.classList.toggle('sf-still', message.payload.animate === false);
     globalThis.StockfishCard?.renderCard(host._root, message.payload);
   });
 }
