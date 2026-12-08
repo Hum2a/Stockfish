@@ -1,0 +1,29 @@
+Stockfish Chess Studio analysis library
+Copyright (C) 2026 Humza Butt
+
+This package is free software under the GNU General Public License,
+version 3 or any later version. See LICENSE.
+
+The bundled engine is Stockfish 19, compiled to WebAssembly by Stockfish.js
+19.0.1 (lite, single-threaded):
+
+- Stockfish, copyright (C) the Stockfish developers (T. Romstad, M. Costalba,
+  J. Kiiski, G. Linscott, and contributors).
+  https://github.com/official-stockfish/Stockfish
+  Licensed under GPL-3.0. The engine source is the Stockfish submodule in
+  this repository and upstream at the link above.
+- Stockfish.js, copyright (C) 2026 Chess.com, LLC, and Nathan Rugg.
+  https://github.com/nmrugg/stockfish.js
+  The files engine/stockfish-19-lite-single.js and
+  engine/stockfish-19-lite-single.wasm are GPL-3.0. They were taken from the
+  v19.0.1 release of Stockfish.js. Non-engine Stockfish.js code is MIT; this
+  package ships the GPL engine build, not that separate MIT layer.
+- The lite network embedded in the WASM file is nn-61e7af4bb97d by Chris Bao
+  (sscg13). https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d
+
+Notation helpers depend on chess.js (BSD-2-Clause), which is installed as a
+dependency and is not vendored in this tarball:
+https://github.com/jhlywa/chess.js
+
+This package does not grant any licence to use the engine as an assistant in
+a game you are playing. See the fair-play section of README.md.

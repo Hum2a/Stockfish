@@ -205,6 +205,7 @@ Set production Worker secrets with `npx wrangler secret put`, not by committing 
 ```text
 .
 ├── web-app/          Analysis board, local server, OBS overlay, engine wrapper
+├── packages/stockfish-studio/  Reusable Stockfish 19 analysis package (@hum2a/stockfish-studio)
 ├── extension/        Manifest V3 extension (src/), tests, and install guide
 ├── deploy/           Cloudflare static-asset config for the website
 ├── deploy/api/       Optional recorder Worker, SQL schema, and its README

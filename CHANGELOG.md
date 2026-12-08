@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `@hum2a/stockfish-studio`, a GPL-3.0-or-later analysis package: Stockfish 19 lite in a worker or in Node, a typed UCI wrapper, and the commentary text helpers. The app and the extension are unchanged, and the own-game block stays in place. The package is not published from CI until trusted publishing is enabled; see `packages/stockfish-studio/README.md`.
 - GPL-3.0 licence text, contributing guide, Contributor Covenant, security policy, support guide, changelog, issue and pull-request templates, code owners, and EditorConfig.
 - Guides under `docs/` for architecture, development, deployment, and fair play.
 

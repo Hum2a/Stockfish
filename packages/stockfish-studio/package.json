@@ -1,0 +1,85 @@
+{
+  "name": "@hum2a/stockfish-studio",
+  "version": "0.1.0",
+  "description": "On-device Stockfish 19 analysis for study and review. Typed UCI in the browser and Node. Not for use during a game you are playing.",
+  "license": "GPL-3.0-or-later",
+  "author": "Humza Butt (https://github.com/Hum2a)",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./node": {
+      "import": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
+      "require": {
+        "types": "./dist/node.d.cts",
+        "default": "./dist/node.cjs"
+      }
+    },
+    "./engine/stockfish-19-lite-single.js": "./engine/stockfish-19-lite-single.js",
+    "./engine/stockfish-19-lite-single.wasm": "./engine/stockfish-19-lite-single.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "engine/stockfish-19-lite-single.js",
+    "engine/stockfish-19-lite-single.wasm",
+    "engine/package.json",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hum2a/Stockfish.git",
+    "directory": "packages/stockfish-studio"
+  },
+  "homepage": "https://github.com/Hum2a/Stockfish/tree/master/packages/stockfish-studio#readme",
+  "bugs": {
+    "url": "https://github.com/Hum2a/Stockfish/issues"
+  },
+  "keywords": [
+    "stockfish",
+    "chess",
+    "uci",
+    "wasm",
+    "analysis",
+    "webworker"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "prepare": "tsup",
+    "prepublishOnly": "vitest run"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
