@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest an improvement to the studio, extension, or recorder.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests that would show engine moves during your own ongoing game will be closed. See `docs/fair-play.md`.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard to do with the studio today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like to happen, and who it is for (teaching, spectating, recording, or local analysis).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Analysis board
+        - Extension tracking
+        - Commentary or OBS
+        - Game recording
+        - Recorder API
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other approaches you considered, if any.
+    validations:
+      required: false

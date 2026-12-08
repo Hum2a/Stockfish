@@ -85,6 +85,8 @@ Two places can show it:
 
 ### Fair play
 
+The same limits are collected in [docs/fair-play.md](../docs/fair-play.md).
+
 Chess.com forbids engine assistance in your own games. This extension follows that, and it does not try to evade Chess.com’s detection: it does not click the board, play moves, disguise its traffic, or hide itself.
 
 Live best-move analysis runs only when you are spectating someone else’s game, watching a broadcast or TV game, standing on the analysis board, or reviewing a finished game. When the logged-in account is a player in an ongoing live or daily game, the card shows no move, eval, or arrow, and Stockfish is not started. The same silence is the default when the page is unclear — a missing username, an unreadable player list, or an unexpected URL.
@@ -107,7 +109,7 @@ The same fair-play rule crosses the bridge. Your own ongoing live or daily game 
 
 ### Store package
 
-`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-1.5.0.zip`. The manifest is at the root of the zip. The writer runs on Node 22.0 and marks filenames as UTF-8. Load `extension/dist` unpacked while developing, or unzip the package and load that folder for a clean install. The zip is the file to upload to the Chrome Web Store; this repository does not publish it.
+`npm run package` builds `extension/dist` and writes `extension/release/stockfish-analysis-board-1.5.0.zip`, using the version in the manifest. The manifest is at the root of the zip. The writer runs on Node 22.0 and marks filenames as UTF-8. Load `extension/dist` unpacked while developing, or unzip the package and load that folder for a clean install. The zip is the file to upload to the Chrome Web Store; this repository does not publish it. An older archive, `extension/release/stockfish-analysis-board-1.4.0.zip`, is still in the tree and does not include later recording changes. Build a fresh package instead of loading that zip.
 
 ### End-to-end setup
 

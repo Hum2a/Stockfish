@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in the studio, extension, or recorder does not match the documented behaviour.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. If the engine stays silent during your own live or daily game, that is the fair-play rule in `docs/fair-play.md`, not a bug. Do not include tokens, passwords, or connection strings.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+      placeholder: I opened a finished game, started commentary, and the card stayed empty.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Web app (local or stockfish.humza.website)
+        - Extension popup or tracking
+        - Commentary overlay or OBS
+        - Game recording or cloud sync
+        - Setup, build, or tests
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser and version, operating system, and Node.js version if this is a setup or test failure.
+      placeholder: Chrome 131 on macOS, Node.js 22.14.0
+    validations:
+      required: true
+  - type: textarea
+    id: page
+    attributes:
+      label: Page
+      description: The site and kind of page (analysis board, broadcast, spectating, your own game, puzzle). Leave out your account name if you prefer.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Popup text, console output, or a screenshot. Redact anything secret.
+      render: shell
+    validations:
+      required: false
