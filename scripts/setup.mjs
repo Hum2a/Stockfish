@@ -19,7 +19,7 @@ try {
   const unknown = args.find((arg) => !allowed.has(arg));
   if (unknown) throw new Error(`Unknown option: ${unknown}. Use npm run setup -- --help.`);
   if (args.includes('--help')) {
-    console.log('npm run setup\n  Install locked app dependencies, create .env if missing, rebuild browser assets, and run tests.\n\nOptional flags (can be combined):\n  --with-deploy  Install locked Cloudflare deployment tools.\n  --with-source  Initialize the upstream Stockfish source submodule.');
+    console.log('npm run setup\n  Install locked app dependencies, create .env if missing, rebuild browser assets, and run tests.\n  Also installs and tests packages/stockfish-studio.\n\nOptional flags (can be combined):\n  --with-deploy  Install locked Cloudflare deployment tools.\n  --with-source  Initialize the upstream Stockfish source submodule.');
   } else {
     if (Number(process.versions.node.split('.')[0]) < 22) throw new Error(`Node.js 22 or newer is required; found ${process.version}. Install a supported Node.js version; .nvmrc specifies version 22.`);
     // npm supplies its real JS entry point. Calling it through Node avoids
@@ -30,7 +30,7 @@ try {
     const npm = (argv, label, cwd = root) => run(process.execPath, [npmCli, ...argv], label, cwd);
 
     console.log(`Setting up Stockfish studio with Node ${process.versions.node}`);
-    npm(['ci', '--include=dev'], '1/5 Install locked workspace dependencies');
+    npm(['ci', '--include=dev'], '1/6 Install locked workspace dependencies');
 
     try {
       fs.copyFileSync(path.join(root, '.env.example'), path.join(root, '.env'), fs.constants.COPYFILE_EXCL);
@@ -42,10 +42,12 @@ try {
 
     // Explicit regeneration also repairs missing vendor files when npm's
     // lifecycle scripts have been disabled in the user's configuration.
-    run(process.execPath, ['web-app/scripts/vendor.mjs'], '2/5 Generate chess.js and Stockfish browser assets');
-    npm(['run', 'build', '-w', 'web-app'], '3/5 Build the website');
-    npm(['run', 'build', '-w', 'extension'], '4/5 Build the browser extension');
-    npm(['test', '--workspaces'], '5/5 Verify the app and extension');
+    run(process.execPath, ['web-app/scripts/vendor.mjs'], '2/6 Generate chess.js and Stockfish browser assets');
+    npm(['run', 'build', '-w', 'web-app'], '3/6 Build the website');
+    npm(['run', 'build', '-w', 'extension'], '4/6 Build the browser extension');
+    npm(['test', '--workspaces'], '5/6 Verify the app and extension');
+    npm(['ci', '--include=dev'], '6/6 Install the analysis package', path.join(root, 'packages/stockfish-studio'));
+    npm(['test'], '6/6 Test the analysis package', path.join(root, 'packages/stockfish-studio'));
 
     if (args.includes('--with-deploy')) {
       npm(['ci', '--include=dev'], 'Install optional locked deployment tools', path.join(root, 'deploy'));

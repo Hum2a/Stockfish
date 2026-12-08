@@ -9,7 +9,7 @@ npm run setup
 npm start
 ```
 
-Setup installs the lockfile (`npm ci`), copies `.env.example` to `.env` when `.env` is absent, vendors the engine, builds `web-app/dist` and `extension/dist`, and runs workspace tests. A second run leaves `.env` alone.
+Setup installs the lockfile (`npm ci`), copies `.env.example` to `.env` when `.env` is absent, vendors the engine, builds `web-app/dist` and `extension/dist`, and runs workspace tests. It also installs and tests `packages/stockfish-studio` from that package's own lockfile. A second run leaves `.env` alone.
 
 Flags:
 
@@ -36,7 +36,7 @@ The local server listens on `127.0.0.1` and the port in `.env` (`PORT`, default 
 npm test
 ```
 
-That builds the extension, then runs `node --test` in `web-app/tests` and `extension/tests` through `scripts/run-tests.mjs`. The extension tests import `extension/dist/background.js`, which is why the build comes first.
+That builds the extension, then runs `node --test` in `web-app/tests` and `extension/tests` through `scripts/run-tests.mjs`, then runs the `@hum2a/stockfish-studio` vitest suite. The extension tests import `extension/dist/background.js`, which is why the build comes first. The package has its own lockfile; `npm run setup` installs it, and `npm run test:package` runs only that suite.
 
 Coverage includes position and notation helpers, engine stop/restart handling, a real Stockfish search, tracked history, the fair-play decisions, board reading, page classification, overrides, and the recorder.
 

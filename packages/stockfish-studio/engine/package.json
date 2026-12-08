@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "commonjs",
+  "description": "Marks the Stockfish.js build as CommonJS so Node can require() it from the ESM package."
+}

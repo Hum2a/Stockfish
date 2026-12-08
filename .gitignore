@@ -9,6 +9,7 @@ web-app/vendor/
 extension/dist/
 extension/e2e/artifacts/
 web-app/dist/
+packages/stockfish-studio/dist/
 deploy/.cloudflare/
 deploy/api/node_modules/
 deploy/api/.dev.vars
