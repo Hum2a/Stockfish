@@ -1,5 +1,9 @@
 # Stockfish Chess Studio portfolio entry brief
 
+This note was written for a portfolio site and moved here from the repository root so the product documentation can stay in the README. The public studio and extension guides are the source of truth for how the software behaves.
+
+
+
 ## 1. Project identity
 
 - **Working title** — Stockfish Chess Studio, based on the studio wordmark. The browser extension is named Stockfish Analysis Board.
@@ -99,14 +103,14 @@ JavaScript, WebAssembly, Stockfish, chess.js, Web Workers, Browser Extension, Ma
 
 ## 7. Media assets for the portfolio
 
-The supplied [asset tree](./portfolio-assets/public/) mirrors the portfolio's `public/` paths. Copy its contents into the portfolio's `public/` directory.
+The supplied [asset tree](../portfolio-assets/public/) mirrors the portfolio's `public/` paths. Copy its contents into the portfolio's `public/` directory.
 
 | Supplied file | Portfolio destination | Caption or alt text |
 | --- | --- | --- |
-| [StockfishStudio.png](./portfolio-assets/public/logos/StockfishStudio.png) | `public/logos/StockfishStudio.png` | White chess knight on a rounded green square. Copied from `extension/src/icons/icon128.png`. |
-| [hero.png](./portfolio-assets/public/images/StockfishStudio/hero.png) | `public/images/StockfishStudio/hero.png` | Light-mode chess studio showing a Ruy Lopez position, a best-move arrow for Re8, and three Stockfish lines. |
-| [detail.png](./portfolio-assets/public/images/StockfishStudio/detail.png) | `public/images/StockfishStudio/detail.png` | Dark-mode studio with 7.Bb3 selected in the Ruy Lopez move history and the FEN and PGN fields visible below. |
-| [tracking.png](./portfolio-assets/public/images/StockfishStudio/tracking.png) | `public/images/StockfishStudio/tracking.png` | Expanded Follow a board panel with instructions for connecting a browser tab and choosing a studio destination. |
+| [StockfishStudio.png](../portfolio-assets/public/logos/StockfishStudio.png) | `public/logos/StockfishStudio.png` | White chess knight on a rounded green square. Copied from `extension/src/icons/icon128.png`. |
+| [hero.png](../portfolio-assets/public/images/StockfishStudio/hero.png) | `public/images/StockfishStudio/hero.png` | Light-mode chess studio showing a Ruy Lopez position, a best-move arrow for Re8, and three Stockfish lines. |
+| [detail.png](../portfolio-assets/public/images/StockfishStudio/detail.png) | `public/images/StockfishStudio/detail.png` | Dark-mode studio with 7.Bb3 selected in the Ruy Lopez move history and the FEN and PGN fields visible below. |
+| [tracking.png](../portfolio-assets/public/images/StockfishStudio/tracking.png) | `public/images/StockfishStudio/tracking.png` | Expanded Follow a board panel with instructions for connecting a browser tab and choosing a studio destination. |
 
 The three screenshots are fresh captures of the public studio using sample moves. The repository declares GPL-3.0-or-later and uses the upstream Stockfish engine through Stockfish.js under GPLv3 and chess.js under BSD-2-Clause. The extension icon has been tracked since the initial app implementation. Its original artwork provenance and any separate reuse terms are **UNKNOWN**. [Project license statement](https://github.com/Hum2a/Stockfish/blob/d378ea3/README.md#license), [Stockfish.js license](https://github.com/nmrugg/stockfish.js/blob/master/Copying.txt), [chess.js license](https://github.com/jhlywa/chess.js/blob/v1.4.0/LICENSE), [Initial icon commit](https://github.com/Hum2a/Stockfish/commit/307f267)
 

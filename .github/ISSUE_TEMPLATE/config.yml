@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Support and setup
+    url: https://github.com/Hum2a/Stockfish/blob/master/SUPPORT.md
+    about: Install, local server, and extension questions. Please read this before opening an issue.
+  - name: Report a vulnerability
+    url: https://github.com/Hum2a/Stockfish/security/advisories/new
+    about: Private security reports only. Please do not open a public issue for a vulnerability.
