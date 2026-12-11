@@ -134,24 +134,20 @@ npm run build
 
 Tests cover UCI parsing, the stop/restart handshake (the worker is faked), commentary text, the own-game refusal, and one real mate-in-one search on the bundled engine.
 
-## Publishing
+## Releasing
 
-The first publish is manual. Trusted publishing can only be turned on after the package exists, and this repository does not store an npm token.
+Humza publishes `@hum2a/stockfish-studio` from GitHub Actions. Open the **Actions** tab, choose **Release**, run the workflow, and pick the bump (`patch`, `minor`, or `major`; `patch` is the default). Leave **dry run** off to publish. A dry run installs, builds, tests, and bumps locally, then stops before `npm publish`, the push, and the GitHub Release.
 
-```sh
-cd packages/stockfish-studio
-npm login
-npm publish --access public
-```
+The workflow checks out `master` with full history, installs from `packages/stockfish-studio/package-lock.json`, runs `npm test` and `npm run build`, runs `npm version`, publishes with provenance, pushes the version commit and `vX.Y.Z` tag to `master`, and opens a GitHub Release with generated notes. It refuses to run if the tree is dirty or that version is already on npm.
 
-Then, on npmjs.com, open **@hum2a/stockfish-studio → Settings → Trusted Publisher** and add GitHub Actions:
+One-time setup on npmjs.com, after the package exists (the first publish can use an `NPM_TOKEN` repository secret; later publishes use trusted publishing and do not need the token):
 
-- Organization or user: `Hum2a`
+**Package settings → Trusted publisher → GitHub Actions**
+
+- Owner: `Hum2a`
 - Repository: `Stockfish`
 - Workflow filename: `release.yml`
-- Environment: leave empty
-
-After that, publishing a GitHub Release whose tag is `v` plus the version in `package.json` (for 0.1.0, tag `v0.1.0`) runs `.github/workflows/release.yml`, which publishes with `npm publish --provenance --access public`.
+- Environment: leave empty (this workflow does not set one)
 
 ## Licence
 

@@ -35,6 +35,7 @@ Engine help stays off while you are playing your own game. The rules are in [Fai
 - [Commentary and OBS](#commentary-and-obs)
 - [Deployment](#deployment)
 - [Documentation](#documentation)
+- [Releasing](#releasing)
 - [Contributing](#contributing)
 - [Licence](#licence)
 - [Contact](#contact)
@@ -319,6 +320,12 @@ The site deploy publishes the static `web-app/dist` build. It does not deploy th
 | [web-app/README.md](web-app/README.md) | The local board on its own |
 | [deploy/api/README.md](deploy/api/README.md) | Neon schema and Worker API |
 | [docs/portfolio-entry-brief.md](docs/portfolio-entry-brief.md) | Portfolio case-study notes and asset map |
+
+## Releasing
+
+`@hum2a/stockfish-studio` (in [`packages/stockfish-studio/`](packages/stockfish-studio/)) is published from the **Actions** tab: run **Release**, pick `patch`, `minor`, or `major`, and leave dry run off. That bumps the version, publishes to npm, pushes the commit and tag to `master`, and opens a GitHub Release.
+
+One-time setup on npmjs.com: package **Settings → Trusted publisher → GitHub Actions**, owner `Hum2a`, repository `Stockfish`, workflow filename `release.yml`, and no environment. Details are in [packages/stockfish-studio/README.md](packages/stockfish-studio/README.md#releasing).
 
 ## Contributing
 
