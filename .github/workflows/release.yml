@@ -1,37 +1,164 @@
-# Publishes @hum2a/stockfish-studio when a GitHub Release is published.
-# Uses npm trusted publishing (OIDC). Do not add an npm token.
-# The package must already exist, and the trusted publisher on npmjs.com
-# must name this workflow (release.yml) in Hum2a/Stockfish.
+# Cuts and publishes @hum2a/stockfish-studio on demand.
+# Replaces the previous "publish when a GitHub Release is published" trigger:
+# this workflow creates the release, so keeping both would publish twice.
+#
+# Trusted publishing (OIDC) is preferred. If the NPM_TOKEN secret is set, it is
+# used instead, so a release still works before the trusted publisher is saved
+# on npmjs.com. The publisher must name this file (release.yml) in Hum2a/Stockfish.
+# This repository's default branch is master (there is no main).
 name: Release
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Semver bump for @hum2a/stockfish-studio
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      dry_run:
+        description: Run every step except npm publish, git push, and the GitHub Release
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
   id-token: write
+  contents: write
+
+concurrency:
+  group: npm-release-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish to npm
+    name: Publish @hum2a/stockfish-studio
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     defaults:
       run:
         working-directory: packages/stockfish-studio
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Release only from the default branch
+        working-directory: .
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          head_branch="$(git rev-parse --abbrev-ref HEAD)"
+          if [ "$head_branch" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::This workflow must be run from ${DEFAULT_BRANCH} (checked out ${head_branch})."
+            exit 1
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+
       - name: Install an npm CLI that supports trusted publishing
         run: npm install -g npm@11.5.1
-      - run: npm ci
-      - run: npm test
-      - name: Require the release tag to match the package version
-        run: node --input-type=module -e "import { readFileSync } from 'node:fs'; const version = JSON.parse(readFileSync('package.json', 'utf8')).version; const tag = process.env.GITHUB_REF_NAME; if (tag !== 'v' + version) { console.error('Release tag ' + tag + ' does not match v' + version); process.exit(1); }"
-      - run: npm publish --provenance --access public
+
+      - name: Confirm npm can attach provenance
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          echo "npm ${version}"
+          node -e "const [major, minor, patch] = process.argv[1].split('.').map(Number); if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) { console.error('npm >= 11.5.1 is required for trusted publishing, found ' + process.argv[1]); process.exit(1); }" "$version"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Fail if the working tree is dirty
+        working-directory: .
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain)"
+          if [ -n "$dirty" ]; then
+            echo "::error::Working tree is dirty after install, build, and test. Refusing to bump."
+            printf '%s\n' "$dirty"
+            exit 1
+          fi
+
+      - name: Configure git identity
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Bump version
+        id: bump
+        run: |
+          set -euo pipefail
+          npm version "${{ inputs.bump }}" -m "Release %s"
+          version="$(node -p "require('./package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Bumped @hum2a/stockfish-studio to ${version}"
+
+      - name: Fail if this version is already on npm
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          if npm view "@hum2a/stockfish-studio@${VERSION}" version >/dev/null 2>&1; then
+            echo "::error::@hum2a/stockfish-studio@${VERSION} is already published on npm. Refusing to publish again."
+            exit 1
+          fi
+          echo "@hum2a/stockfish-studio@${VERSION} is not on npm yet."
+
+      - name: Publish to npm
+        if: ${{ inputs.dry_run != true }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_TOKEN is set; publishing with that token instead of trusted publishing."
+          else
+            unset NODE_AUTH_TOKEN
+            echo "NPM_TOKEN is unset; publishing with npm trusted publishing (OIDC)."
+          fi
+          npm publish --provenance --access public
+
+      - name: Push the version commit and tag
+        if: ${{ inputs.dry_run != true }}
+        working-directory: .
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:${DEFAULT_BRANCH}"
+          git push origin "v${VERSION}"
+
+      - name: Create the GitHub Release
+        if: ${{ inputs.dry_run != true }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v${VERSION}" --title "v${VERSION}" --generate-notes
+
+      - name: Dry run summary
+        if: ${{ inputs.dry_run == true }}
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "Dry run: @hum2a/stockfish-studio@${VERSION} was not published."
+          echo "Dry run: v${VERSION} was not pushed to ${DEFAULT_BRANCH}, and no GitHub Release was created."
