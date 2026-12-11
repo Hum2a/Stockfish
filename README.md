@@ -323,7 +323,7 @@ The site deploy publishes the static `web-app/dist` build. It does not deploy th
 
 ## Releasing
 
-`@hum2a/stockfish-studio` (in [`packages/stockfish-studio/`](packages/stockfish-studio/)) is published from the **Actions** tab: run **Release**, pick `patch`, `minor`, or `major`, and leave dry run off. That bumps the version, publishes to npm, pushes the commit and tag to `master`, and opens a GitHub Release.
+`@hum2a/stockfish-studio` (in [`packages/stockfish-studio/`](packages/stockfish-studio/)) is published from the **Actions** tab: run **Release**, pick `patch`, `minor`, or `major`, and leave dry run off. That bumps the version, publishes to npm, pushes the commit and tag to `master`, and opens a GitHub Release. `master` must allow the Actions `GITHUB_TOKEN` to push. If the push is rejected after npm already has the version, push that commit and tag yourself and do not publish again.
 
 One-time setup on npmjs.com: package **Settings → Trusted publisher → GitHub Actions**, owner `Hum2a`, repository `Stockfish`, workflow filename `release.yml`, and no environment. Details are in [packages/stockfish-studio/README.md](packages/stockfish-studio/README.md#releasing).
 

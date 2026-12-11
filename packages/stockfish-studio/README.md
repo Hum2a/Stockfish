@@ -140,6 +140,8 @@ Humza publishes `@hum2a/stockfish-studio` from GitHub Actions. Open the **Action
 
 The workflow checks out `master` with full history, installs from `packages/stockfish-studio/package-lock.json`, runs `npm test` and `npm run build`, runs `npm version`, publishes with provenance, pushes the version commit and `vX.Y.Z` tag to `master`, and opens a GitHub Release with generated notes. It refuses to run if the tree is dirty or that version is already on npm.
 
+`master` must allow the Actions `GITHUB_TOKEN` to push commits and tags. This workflow does not use a personal access token. If branch protection rejects the push, npm can already have the version while git does not, and a rerun stops because that version exists on npm. Recover by pushing the version commit and `vX.Y.Z` tag yourself (the bump is only on the failed runner, so repeat `npm version` locally to the version npm already has, commit it, tag it, and push to `master`), then create the GitHub Release for that tag. Do not publish that version again.
+
 One-time setup on npmjs.com, after the package exists (the first publish can use an `NPM_TOKEN` repository secret; later publishes use trusted publishing and do not need the token):
 
 **Package settings → Trusted publisher → GitHub Actions**
