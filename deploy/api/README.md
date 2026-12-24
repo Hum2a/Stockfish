@@ -25,6 +25,11 @@ only the board moves and the game metadata needed to identify the game.
 
    This creates the `games` and `moves` tables. It is safe to run again.
 
+   GitHub Actions applies the same schema on push to `master` when
+   `deploy/api/schema.sql` (or the migrate script) changes, and on
+   **Actions → Migrate → Run workflow**. Store the Neon connection string
+   as the `DATABASE_URL` repository secret.
+
 ## 2. Choose a token
 
 The Worker accepts one bearer token. Generate a long random value and keep it

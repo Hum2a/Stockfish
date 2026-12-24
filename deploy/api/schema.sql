@@ -1,5 +1,7 @@
 -- Neon Postgres schema for recorded chess games.
 -- Run with `npm run migrate --prefix deploy/api` after setting DATABASE_URL.
+-- Idempotent: CREATE TABLE/INDEX IF NOT EXISTS only; safe to re-run on an
+-- existing database (no DROP, TRUNCATE, or destructive ALTER).
 
 CREATE TABLE IF NOT EXISTS games (
   id uuid PRIMARY KEY,
