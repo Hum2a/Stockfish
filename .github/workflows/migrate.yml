@@ -1,0 +1,52 @@
+# Applies deploy/api/schema.sql to the Neon database in secrets.DATABASE_URL.
+# The schema is idempotent (CREATE TABLE/INDEX IF NOT EXISTS) and safe to re-run.
+name: Migrate
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - deploy/api/schema.sql
+      - deploy/api/scripts/migrate.mjs
+      - deploy/api/package.json
+      - .github/workflows/migrate.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-migrate-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply Neon schema
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Require DATABASE_URL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "::error::Set the DATABASE_URL repository secret to a Neon connection string."
+            exit 1
+          fi
+
+      - name: Install migrate dependencies
+        run: npm install --omit=dev
+
+      - name: Apply schema.sql
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run migrate
